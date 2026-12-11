@@ -19,6 +19,9 @@ import {
   colorIndex,
   colorSteps,
   encodeSmall,
+  HEX_SLANT,
+  hexagonAt,
+  hexagonCorners,
   legendGradient,
   lookColors,
   lookCss,
@@ -76,8 +79,8 @@ test('the line around a triangle, whole and cut at a depth', () => {
 
   // while the camera or the cut moves (fractions), every point inside the triangle (bricks: their
   // steps stand out of its sides by up to a row) and above the cut
-  for (const shape of ['diamonds', 'bricks'] as const) {
-    const out = shape === 'bricks' ? 1 : 0;
+  for (const shape of ['diamonds', 'bricks', 'hexagons'] as const) {
+    const out = shape === 'diamonds' ? 0 : 1;
     for (const [a, b, depth] of [[0.5, 10.2, 3], [3.25, 40.75, 12.6], [0, 5, 1], [7, 8.5, 1]]) {
       const points = outlineOf(shape, a, b, depth);
       for (const [key, row] of points) {
@@ -314,4 +317,83 @@ test('an SVG of categories, with and without lines', () => {
   const p = series(1, 4, (i) => (i < 2 ? 0.2 : 0.8));
   assert.match(renderSvg(p, { colors: 'light', look: { ...DEFAULT_LOOK, lines: true } }), /stroke-linecap/);
   assert.equal(renderSvg(p, { colors: 'light', look: { ...DEFAULT_LOOK, lines: false } }), renderSvg(p, { colors: 'light' }));
+});
+
+/** Twice a polygon's area, by the shoelace (positive clockwise on the screen, where rows go down). */
+const area2 = (pts: readonly (readonly [number, number])[]) =>
+  pts.reduce((sum, [x, y], i) => {
+    const [x2, y2] = pts[(i + 1) % pts.length];
+    return sum + (x * y2 - x2 * y);
+  }, 0);
+
+/** Whether a point is inside a convex polygon given clockwise on the screen (rows down). */
+const insideConvex = (pts: readonly (readonly [number, number])[], [px, py]: [number, number]) =>
+  pts.every(([x, y], i) => {
+    const [x2, y2] = pts[(i + 1) % pts.length];
+    return (x2 - x) * (py - y) - (y2 - y) * (px - x) > 0;
+  });
+
+test('hexagons: their corners, and every point in the one whose corners hold it', () => {
+  const T = HEX_SLANT;
+  assert.deepEqual(hexagonCorners(3, 2), [[9, 2 - T], [10, 2], [10, 3 - T], [9, 3], [8, 3 - T], [8, 2]]);
+  // a hexagon is a period wide and a row high, as a brick is (in [key, row]: 2 half-periods by 1)
+  assert.ok(Math.abs(area2(hexagonCorners(0, 0)) / 2 - 2) < 1e-12);
+  // neighbours share corners exactly, as the same numbers: the one a period longer under its lower left side
+  const [, , , bottom, ll] = hexagonCorners(5, 4);
+  const below = hexagonCorners(4, 5);
+  assert.deepEqual(below[0], ll);
+  assert.deepEqual(below[1], bottom);
+  // every point lands in the hexagon whose corners hold it (rows past the top: none)
+  let seed = 11;
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  for (let i = 0; i < 20000; i++) {
+    const u = rnd() * 30 - 5;
+    const r = rnd() * 20 - 0.5;
+    const c = hexagonAt(u, r);
+    if (r < 0) {
+      assert.equal(c, null);
+      continue;
+    }
+    assert.ok(c);
+    const pts = hexagonCorners(c.y, c.k);
+    const at: [number, number] = [2 * u, r];
+    // (a point a hair from a side may round either way: only those clear of every side are checked)
+    const clear = pts.every(([x, y], j) => {
+      const [x2, y2] = pts[(j + 1) % 6];
+      return Math.abs((x2 - x) * (at[1] - y) - (y2 - y) * (at[0] - x)) / Math.hypot(x2 - x, y2 - y) > 1e-9;
+    });
+    if (clear) assert.ok(insideConvex(pts, at), `${u}, ${r}: ${c.y}, ${c.k}`);
+  }
+});
+
+test('hexagons: the line around them holds exactly their cells, whole and cut', () => {
+  const T = HEX_SLANT;
+  // each a period by a row; the top row's tops cut off (a triangle T high, a period wide)
+  for (const [n, depth] of [[1, Infinity], [2, Infinity], [7, Infinity], [10, 3], [9, 7], [12, 1]]) {
+    const rows = Math.min(n, depth);
+    const cells = (rows * (2 * n - rows + 1)) / 2;
+    const points = outlineOf('hexagons', 0, n, depth);
+    assert.ok(Math.abs(area2(points) / 2 - (2 * cells - n * T)) < 1e-9, `${n} at ${depth}`);
+    // the line under the cut joins the band's to make the whole
+    if (depth < n) {
+      const under = outlineUnder('hexagons', 0, n, depth);
+      assert.deepEqual(under[0], points[2 + 2 * (rows - 1)]);
+      assert.deepEqual(under[under.length - 1], [rows - 1, rows - T]);
+    }
+  }
+  // whole: down the right in a sawtooth, to the point, and up the left
+  assert.deepEqual(outlineOf('hexagons', 0, 2), [[0, 0], [4, 0], [4, 1 - T], [3, 1], [3, 2 - T], [2, 2], [1, 2 - T], [1, 1], [0, 1 - T]]);
+});
+
+test('an SVG in hexagons: one shape a run of a colour, the line around them, the top cut off', () => {
+  const svg = renderSvg(series(2000, 2009, (i, k) => ((i + k) % 3) / 2), { look: { ...DEFAULT_LOOK, shape: 'hexagons', lines: [0.25, 0.75] }, colors: 'light' });
+  assert.match(svg, /<clipPath id="c"><rect width="100" height="80"\/><\/clipPath><g clip-path="url\(#c\)">/);
+  // a run is its upper corners and tops, its last upright side, its bottoms and lower corners: 4 points a hexagon and 2
+  const runs = [...svg.matchAll(/M[^z]*z/g)].map((m) => m[0]);
+  assert.ok(runs.length > 0);
+  for (const r of runs) assert.equal((r.match(/[ML]/g)!.length - 2) % 4, 0, r);
+  // the line around them: its first corners the top edge's, then the right side's upright, a third of a row up from its bottom
+  assert.match(svg, /d="M0 0L100 0L100 5\.3333L95 8L95 13\.3333/);
+  // the lines, and no hexagon past the top edge's ends
+  assert.match(svg, /stroke-linecap:round/);
 });

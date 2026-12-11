@@ -34,6 +34,7 @@ import {
   lengthOf,
   lookCss,
   markedPeriods,
+  HEX_SLANT,
   outlineOf,
   outlineUnder,
   sameLook,
@@ -162,8 +163,8 @@ export type ScapeOptions = {
   /**
    * Cells narrower than this many CSS pixels are drawn pixel by pixel: each pixel the colour of the
    * stretch under its middle (pixels.ts), at a cost that doesn't grow with the series' length; wider
-   * ones as shapes, their edges smoothed. One width for either shape, or `{ diamonds, bricks }`; 0 for
-   * shapes always. Default PIXEL_CELLS: diamonds under 2, bricks under 4.
+   * ones as shapes, their edges smoothed. One width for every shape, or `{ diamonds, bricks, hexagons }`;
+   * 0 for shapes always. Default PIXEL_CELLS: diamonds under 2, bricks and hexagons under 4.
    */
   pixelCells?: PixelCells;
   /** The triangle's greatest height, in CSS pixels. Default none: as wide as its box. */
@@ -765,6 +766,7 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
     // small cells, pixel by pixel (their lines too)
     if (byPixels(TW / (v.b - v.a), shape, opt.pixelCells)) return drawCellPixels(s, v, alpha, drop, shape, from);
     if (shape === 'diamonds') drawDiamonds(s, v, alpha, drop, from);
+    else if (shape === 'hexagons') drawHexagons(s, v, alpha, drop, from);
     else drawBricks(s, v, alpha, drop, from);
     drawLines(s, v, alpha, drop, shape, from ? from.fromClasses.get(s) : classesOf(s));
   }
@@ -924,6 +926,105 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
     ctx.restore();
   }
 
+  /**
+   * Hexagons (since 0.2.0): laid out as bricks, each one's corners hexagonCorners'; the top row's tops
+   * cut off at the top edge, as the diamonds' are. A run of one colour along a row is one shape (its
+   * tops a zigzag, its bottoms another), and the shapes of one colour one path, so a seam shows only
+   * where two colours meet; the rows under a cut the same, faint; a stretch half out of the frame (a
+   * camera moving) faint on its own.
+   */
+  function drawHexagons(s: AnySeries, v: View, alpha: number, drop: number, from?: Recolor): void {
+    const ctx = tctx;
+    const m = v.b - v.a;
+    const cw = TW / m;
+    const ch = H / m;
+    const top = TOP + drop;
+    const rows = Math.ceil(m) + 1;
+    const front = fill * (rows + 6);
+    const css = cssIn(from ? from.fromCss : palettes, s);
+    const d = rowsShown(v);
+    const T = HEX_SLANT;
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.beginPath();
+    ctx.rect(0, top, W, H + BOTTOM); // the top row's tops stay above the edge, unseen
+    ctx.clip();
+    const x = (key: number) => X0 + (key / 2 - v.a) * cw;
+    /** The hexagons of row k from y0 to y1 (not included) as one shape. */
+    const run = (p: Path2D, k: number, y0: number, y1: number) => {
+      const yTop = top + (k - T) * ch;
+      const yUp = top + k * ch;
+      const yLow = top + (k + 1 - T) * ch;
+      const yBot = top + (k + 1) * ch;
+      const k0 = 2 * y0 + k;
+      const k1 = 2 * y1 + k;
+      p.moveTo(x(k0), yUp);
+      for (let key = k0; key < k1; key += 2) {
+        p.lineTo(x(key + 1), yTop);
+        p.lineTo(x(key + 2), yUp);
+      }
+      p.lineTo(x(k1), yLow);
+      for (let key = k1 - 2; key >= k0; key -= 2) {
+        p.lineTo(x(key + 1), yBot);
+        p.lineTo(x(key), yLow);
+      }
+      p.closePath();
+    };
+    const batches = new Map<number, Path2D>();
+    const faint = new Map<number, Path2D>();
+    const pathOf = (to: Map<number, Path2D>, c: number) => {
+      let p = to.get(c);
+      if (!p) to.set(c, (p = new Path2D()));
+      return p;
+    };
+    for (let k = 0; k < rows; k++) {
+      const weight = rowWeight(k, d);
+      const rowAlpha = clamp((front - k) / 6) * weight;
+      if (rowAlpha <= 0) break;
+      const under = weight < 1 && weight === paint.belowDepth;
+      // the run so far: its colour, where it starts, and which path it goes in
+      let runC = -1;
+      let runFrom = 0;
+      let runTo: Map<number, Path2D> | null = null;
+      const end = Math.ceil(v.b);
+      const flush = (at: number) => {
+        if (runTo) run(pathOf(runTo, runC), k, runFrom, at);
+        runTo = null;
+      };
+      for (let yy = Math.floor(v.a); yy + k < end; yy++) {
+        const inside = Math.min(yy + 1 - v.a, v.b - (yy + k));
+        const c = inside <= 0 ? -1 : from ? stepIn(from.from, s, yy, k) : stepAt(s, yy, k);
+        const a = rowAlpha * Math.min(1, inside);
+        const to = c < 0 ? null : a >= 1 ? batches : under && a === weight ? faint : null;
+        if (to && to === runTo && c === runC) continue;
+        flush(yy);
+        if (to) {
+          runTo = to;
+          runC = c;
+          runFrom = yy;
+        } else if (c >= 0) {
+          const p = new Path2D();
+          run(p, k, yy, yy + 1);
+          ctx.globalAlpha = alpha * a;
+          ctx.fillStyle = colorIn(css, c);
+          ctx.fill(p);
+        }
+      }
+      flush(end - k);
+    }
+    ctx.globalAlpha = alpha;
+    for (const [c, p] of batches) {
+      ctx.fillStyle = colorIn(css, c);
+      ctx.fill(p);
+    }
+    ctx.globalAlpha = alpha * paint.belowDepth;
+    for (const [c, p] of faint) {
+      ctx.fillStyle = colorIn(css, c);
+      ctx.fill(p);
+    }
+    ctx.restore();
+  }
+
   /** The look's colours, packed for pixels (pixels.ts), by the list of them (Palettes'), and the lines' colour by its CSS. */
   const packed = new WeakMap<string[], Uint32Array>();
   const packedOf = (css: string[]): Uint32Array => {
@@ -973,7 +1074,7 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
     }
     // whole rows of the canvas, from the top edge down (to the diamonds' clip, as drawDiamonds clips them)
     const y0 = Math.max(0, Math.floor(top * dpr));
-    const y1 = shape === 'diamonds' ? Math.min(tri.height, Math.ceil((top + H + BOTTOM) * dpr)) : tri.height;
+    const y1 = shape !== 'bricks' ? Math.min(tri.height, Math.ceil((top + H + BOTTOM) * dpr)) : tri.height;
     const buf = bufferOf(tri.width, tri.height);
     if (!buf || y1 <= y0) return;
     const box = { x: 0, y: y0, width: tri.width, height: y1 - y0 };
@@ -989,7 +1090,7 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
     ctx.globalAlpha = 1;
   }
 
-  /** The line around the triangle, in the axis colour: diamonds fill the triangle exactly; bricks its steps. */
+  /** The line around the triangle, in the axis colour: diamonds fill the triangle exactly; bricks its steps; hexagons its sawtooth. */
   function drawEdge(v: View, alpha: number, drop: number): void {
     if (alpha <= 0) return;
     const ctx = tctx;
@@ -1000,7 +1101,7 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
     const ch = H / m;
     const half = lw % 2 ? 0.5 : 0; // an odd line on the pixel's middle, so that it stays sharp
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    if (look.shape === 'diamonds') strokeEdge(ctx, v, alpha, lw, (key) => (X0 + (key / 2 - v.a) * cw) * dpr, (k) => (top + k * ch) * dpr);
+    if (look.shape !== 'bricks') strokeEdge(ctx, v, alpha, lw, (key) => (X0 + (key / 2 - v.a) * cw) * dpr, (k) => (top + k * ch) * dpr);
     else strokeEdge(ctx, v, alpha, lw, (key) => Math.round((X0 + (key / 2 - v.a) * cw) * dpr) + half, (k) => Math.round((top + k * ch) * dpr) + half);
     ctx.globalAlpha = 1;
   }
@@ -1055,8 +1156,10 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
     const ch = H / m;
     const rowAlpha = clamp((fill * (Math.ceil(m) + 1 + 6)) / 6); // as the top row fills in
     const r = clamp(Math.min(cw, ch) * 0.2, 1.6, 4.5);
-    // in a brick's middle, or a third of the way down a half-diamond (its middle by area)
-    const dy = look.shape === 'diamonds' ? ch / 3 : ch / 2;
+    // in a brick's middle, a third of the way down a half-diamond, or a cut hexagon's middle (each by
+    // area: a cut hexagon is a box (1 - T) high over a triangle T high)
+    const T = HEX_SLANT;
+    const dy = look.shape === 'diamonds' ? ch / 3 : look.shape === 'hexagons' ? (((1 - T) ** 2 / 2 + (T / 2) * (1 - T + T / 3)) / (1 - T / 2)) * ch : ch / 2;
     for (const y of marks) {
       const inside = Math.min(y + 1 - v.a, v.b - y);
       if (inside <= 0) continue;
@@ -1089,8 +1192,8 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
       // under the cut as strong as the host says (by default fainter, and not at all where the rows there aren't drawn)
       const weight = labelWeight(k, d);
       if (weight <= 0) continue;
-      // a row of bricks by its middle; a row of diamonds by its corner on the edge
-      const yMid = TOP + (look.shape === 'diamonds' ? k : k + 0.5) * ch;
+      // a row of bricks by its middle; of diamonds by its corner on the edge; of hexagons by the middle of its upright side
+      const yMid = TOP + (look.shape === 'diamonds' ? k : look.shape === 'hexagons' ? k + (1 - HEX_SLANT) / 2 : k + 0.5) * ch;
       const xEdge = X0 + (k / 2) * cw - 6;
       const text = labels.row(L, L === bottom, { a: s.a, b: s.b });
       const width = ctx.measureText(text).width;
@@ -1164,6 +1267,17 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
         ctx.lineTo(cx, Math.max(top - 1, box.y - box.h - 1));
         ctx.lineTo(box.x + box.w + 1, box.y);
         ctx.lineTo(cx, box.y + box.h + 1);
+        ctx.closePath();
+      } else if (look.shape === 'hexagons') {
+        // its upper corners where a brick's are, its lower a slant above its bottom; a single period's top is the edge
+        const cx = box.x + box.w / 2;
+        const t = HEX_SLANT * box.h;
+        ctx.moveTo(box.x - 1, box.y);
+        ctx.lineTo(cx, Math.max(top - 1, box.y - t - 1));
+        ctx.lineTo(box.x + box.w + 1, box.y);
+        ctx.lineTo(box.x + box.w + 1, box.y + box.h - t);
+        ctx.lineTo(cx, box.y + box.h + 1);
+        ctx.lineTo(box.x - 1, box.y + box.h - t);
         ctx.closePath();
       } else ctx.rect(box.x - 1, box.y - 1, box.w + 2, box.h + 2);
     };
@@ -1339,10 +1453,12 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
 
   /**
    * Put the depth's handle where the rows are cut (at the triangle's foot where they are not): on the
-   * triangle's right side, at the middle of the diamonds' zigzag or the bricks' foot; its value beside
+   * triangle's right side, at the middle of the diamonds' or hexagons' zigzag or the bricks' foot; its value beside
    * it, on the side with room.
    */
   let gripY = 0;
+  /** How far above the cut, in rows, the handle sits: the middle of its zigzag (none for bricks). */
+  const gripRise = (): number => (look.shape === 'diamonds' ? 0.5 : look.shape === 'hexagons' ? HEX_SLANT / 2 : 0);
   function placeDepth(): void {
     const off = opt.depthHandle !== true || !W || sel.a === sel.b;
     grip.hidden = off;
@@ -1352,10 +1468,9 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
     const cw = TW / m;
     const ch = H / m;
     const d = rowsShown();
-    const diamonds = look.shape === 'diamonds';
-    gripY = TOP + (diamonds ? d - 0.5 : d) * ch;
-    // the right side there: of the diamonds at that height, of the last row of bricks shown
-    const side = X0 + TW - ((diamonds ? d - 0.5 : d - 1) / 2) * cw;
+    gripY = TOP + (d - gripRise()) * ch;
+    // the right side there: of the diamonds at that height, of the last row of bricks shown, half way down the hexagons' last slant
+    const side = X0 + TW - ((look.shape === 'bricks' ? d - 1 : d - 0.5) / 2) * cw;
     const gw = grip.offsetWidth;
     const left = clamp(side + GRIP_GAP, 0, Math.max(0, W - gw));
     grip.style.left = `${left}px`;
@@ -1596,7 +1711,7 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
   function pickStage(px: number, py: number, held: ICell | null): ICell | null {
     const m = view.b - view.a;
     // (the rows shown: under a cut, its last row is the foot the pointer is held to)
-    const frame = { x0: X0, top: TOP, cw: TW / m, ch: H / m, va: view.a, a: sel.a, b: sel.b, diamonds: look.shape === 'diamonds', rows: Math.max(1, Math.round(rowsShown())) };
+    const frame = { x0: X0, top: TOP, cw: TW / m, ch: H / m, va: view.a, a: sel.a, b: sel.b, shape: look.shape, rows: Math.max(1, Math.round(rowsShown())) };
     return pickCell(frame, px, py, held, opt.reach ?? REACH, opt.hold ?? HOLD);
   }
   function pick(clientX: number, clientY: number, held: ICell | null = null): ICell | null {
@@ -2035,7 +2150,7 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
     const ch = H / (view.b - view.a);
     if (!(ch > 0)) return;
     const y = e.clientY - st.getBoundingClientRect().top - gripDrag.dy;
-    const rows = Math.round((y - TOP) / ch + (look.shape === 'diamonds' ? 0.5 : 0));
+    const rows = Math.round((y - TOP) / ch + gripRise());
     const next = depthOf(rows);
     if (next === depth) return;
     gripDrag.moved = true;

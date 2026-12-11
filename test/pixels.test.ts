@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { byPixels, drawPixels, packColors, packRgba, unpackRgba, type Box, type Geometry } from '../src/pixels.ts';
-import { NONE, cellCount, cellIndex } from '../src/core.ts';
+import { NONE, SHAPES, cellCount, cellIndex, hexagonCorners } from '../src/core.ts';
 
 /** A table of n periods whose every cell has its own byte (by its row and first period), some none. */
 function tableOf(n: number, byte: (i: number, k: number) => number): Uint8Array {
@@ -49,6 +49,47 @@ test('diamonds: each pixel is the stretch whose diamond holds its middle, and no
   assert.ok(drawn > 2000);
 });
 
+/** The cell (y, k) a point [key, row] is in, by the hexagons' own corners, or null; on a side, undefined. */
+function hexagonHolding(key: number, row: number, a: number, b: number): { y: number; k: number } | null | undefined {
+  for (let k = Math.max(0, Math.floor(row) - 1); k <= Math.ceil(row) + 1; k++) {
+    for (let y = a; y + k < b; y++) {
+      const pts = hexagonCorners(y, k);
+      let inside = true;
+      for (let j = 0; j < 6; j++) {
+        const [x1, y1] = pts[j];
+        const [x2, y2] = pts[(j + 1) % 6];
+        const cross = (x2 - x1) * (row - y1) - (y2 - y1) * (key - x1);
+        if (Math.abs(cross) < 1e-9) return undefined;
+        if (cross < 0) inside = false;
+      }
+      if (inside) return { y, k };
+    }
+  }
+  return null;
+}
+
+test('hexagons: each pixel is the stretch whose hexagon holds its middle, and none outside the triangle or above its top', () => {
+  const n = 23;
+  const table = tableOf(n, (i, k) => (i * 7 + k * 3) % 250);
+  const g: Geometry = { shape: 'hexagons', dpr: 1.5, x0: 10.3, top: 5.2, cw: 2.9, ch: 2.32, va: 1900, vb: 1900 + n };
+  const box: Box = { x: 0, y: 0, width: 120, height: 70 };
+  const out = new Uint32Array(box.width * box.height);
+  drawPixels(out, box, g, { first: 1900, length: n, table, colors: COLORS, rows: ones(n) });
+  let drawn = 0;
+  for (let py = 0; py < box.height; py++) {
+    for (let px = 0; px < box.width; px++) {
+      const key = 2 * (((px + 0.5) / g.dpr - g.x0) / g.cw + g.va);
+      const row = ((py + 0.5) / g.dpr - g.top) / g.ch;
+      const c = row < 0 ? null : hexagonHolding(key, row, 1900, 1900 + n);
+      if (c === undefined) continue; // (a middle on a side may go either way)
+      const want = c ? colorOf(table[cellIndex(n, c.y - 1900, c.k)]) : 0;
+      assert.equal(out[py * box.width + px], want, `pixel ${px}, ${py}`);
+      if (c) drawn++;
+    }
+  }
+  assert.ok(drawn > 2000);
+});
+
 /** Bricks drawn as the shapes draw them: each a rectangle of whole pixels, its edges rounded once. */
 function bricksByRects(W: number, H: number, g: Geometry, n: number, table: Uint8Array, first: number): Uint32Array {
   const out = new Uint32Array(W * H);
@@ -87,7 +128,7 @@ test('bricks: the same pixels as rectangles with rounded edges, at cells wider a
 test('a box: the same pixels as the whole canvas has there', () => {
   const n = 60;
   const table = tableOf(n, (i, k) => (i + 2 * k) % 250);
-  for (const shape of ['diamonds', 'bricks'] as const) {
+  for (const shape of SHAPES) {
     const g: Geometry = { shape, dpr: 2, x0: 4, top: 3, cw: 1.1, ch: 0.88, va: 0, vb: n };
     const whole = new Uint32Array(150 * 120);
     drawPixels(whole, { x: 0, y: 0, width: 150, height: 120 }, g, { first: 0, length: n, table, colors: COLORS, rows: ones(n) });
@@ -105,7 +146,7 @@ test('rows: as strongly as each is drawn, none from the first at 0; a stretch ha
   rows[3] = 0.5;
   rows[6] = 0; // (and every row after it)
   rows[8] = 1;
-  for (const shape of ['diamonds', 'bricks'] as const) {
+  for (const shape of SHAPES) {
     // the camera half a period on: period 0 half out of the frame
     const g: Geometry = { shape, dpr: 1, x0: 0, top: 0, cw: 4, ch: 3.2, va: 0.5, vb: n };
     const W = 130;
@@ -116,7 +157,7 @@ test('rows: as strongly as each is drawn, none from the first at 0; a stretch ha
       // a pixel in the middle of the stretch (y, k)
       const key = 2 * y + k + 1;
       const px = Math.floor((key / 2 - g.va) * g.cw + g.x0);
-      const py = Math.floor((k + (shape === 'bricks' ? 0.5 : 0)) * g.ch + g.top);
+      const py = Math.floor((k + (shape === 'diamonds' ? 0 : 0.5)) * g.ch + g.top);
       return unpackRgba(out[py * W + px]);
     };
     assert.deepEqual(at(5, 1), unpackRgba(colorOf(100)), shape);
@@ -135,7 +176,7 @@ test('lines: on the pixels where two stretches of different classes meet, never 
   // two classes: the stretches that end before period 20, and the rest
   const classes = tableOf(n, (i, k) => (i + k < 20 ? 0 : 1));
   const line = packRgba(9, 9, 9);
-  for (const shape of ['diamonds', 'bricks'] as const) {
+  for (const shape of SHAPES) {
     for (const width of [1, 2, 3]) {
       const g: Geometry = { shape, dpr: 1, x0: 2, top: 2, cw: 3, ch: 2.4, va: 0, vb: n };
       const W = 125;
@@ -152,7 +193,7 @@ test('lines: on the pixels where two stretches of different classes meet, never 
           const row = (py + 0.5 - g.top) / g.ch;
           // where the last period is 20 (diamonds: e = (key + row) / 2; bricks: the bricks' end, (key + row) / 2 rounded to them)
           const e = (key + row) / 2;
-          assert.ok(Math.abs(e - 20) <= (shape === 'bricks' ? 1.5 : 1) + width / g.cw, `${shape} width ${width}: a line pixel at ${px}, ${py} (last period ${e.toFixed(2)})`);
+          assert.ok(Math.abs(e - 20) <= (shape === 'diamonds' ? 1 : 1.5) + width / g.cw, `${shape} width ${width}: a line pixel at ${px}, ${py} (last period ${e.toFixed(2)})`);
         }
       }
       // as long as the line: about 20 periods' sides, a pixel or more each
@@ -206,7 +247,10 @@ test('packColors: each byte its colour, NONE the last', () => {
   assert.equal(c[2], 0);
 });
 
-test('byPixels: under 2 CSS pixels for diamonds and 4 for bricks, or the host\'s width', () => {
+test('byPixels: under 2 CSS pixels for diamonds and 4 for bricks and hexagons, or the host\'s width', () => {
+  assert.equal(byPixels(3.99, 'hexagons'), true);
+  assert.equal(byPixels(4, 'hexagons'), false);
+  assert.equal(byPixels(5, 'hexagons', { diamonds: 6 }), false); // (a width for one shape leaves the others theirs)
   assert.equal(byPixels(1.99, 'diamonds'), true);
   assert.equal(byPixels(2, 'diamonds'), false);
   assert.equal(byPixels(3.9, 'bricks'), true);
@@ -221,7 +265,7 @@ test('byPixels: under 2 CSS pixels for diamonds and 4 for bricks, or the host\'s
 test('periods numbered below 0: the same picture as numbered from 0', () => {
   const n = 25;
   const table = tableOf(n, (i, k) => (i * 3 + k * 11) % 250);
-  for (const shape of ['diamonds', 'bricks'] as const) {
+  for (const shape of SHAPES) {
     const pics = [0, -1, -12].map((first) => {
       const g: Geometry = { shape, dpr: 1.5, x0: 1.25, top: 1.5, cw: 2.6, ch: 2.08, va: first, vb: first + n };
       const out = new Uint32Array(110 * 90);

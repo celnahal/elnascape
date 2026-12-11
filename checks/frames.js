@@ -259,7 +259,7 @@ export async function check(opts = {}) {
     src: 'src',
     sizes: [40, 120, 300, 600, 1500],
     kinds: ['smooth', 'fads', 'noise'],
-    shapes: ['diamonds', 'bricks'],
+    shapes: ['diamonds', 'bricks', 'hexagons'],
     lines: [false],
     dpr: 1,
     width: 620,

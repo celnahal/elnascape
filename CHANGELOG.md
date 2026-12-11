@@ -3,6 +3,18 @@
 Versions below 1.0 may change the API in a minor version. Each release's own notes, made from the
 pull requests merged since the last, are on GitHub (`PUBLISHING.md`).
 
+## 0.2.0 (unreleased)
+
+- **Hexagons**, a third shape (`look.shape: 'hexagons'`): laid out as bricks, with slanted tops and
+  bottoms as diamonds have, a third of a row each (`HEX_SLANT`). Every stretch shares a side with all
+  six of its neighbours, and lines between stretches that differ run three ways. Everything the other
+  shapes do, hexagons do: the live scape, thumbnails, the SVG, pointing and holding, the depth's cut
+  and handle, lines, and drawing by the pixel under 4 CSS pixels a cell (`PIXEL_CELLS.hexagons`), as bricks are.
+- `./core` has `HEX_SLANT`, `hexagonCorners(y, k)` (a stretch's hexagon, as points [key, row]) and
+  `hexagonAt(u, r)` (the stretch of a point).
+- `Shape` and `SHAPES` take `'hexagons'`; `PixelCells` takes a width for it. Code that switches on
+  every `Shape` meets a new case.
+
 ## 0.1.1 (2026-12-11)
 
 The code is unchanged.
