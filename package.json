@@ -1,6 +1,6 @@
 {
   "name": "@elnahal/elnascape",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Scape plots for series: every stretch of consecutive periods as one cell of a triangle, with a timeline to zoom it, thumbnails and a build-time SVG. Framework-free.",
   "license": "MIT",
   "repository": {

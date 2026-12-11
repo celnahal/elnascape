@@ -6,13 +6,13 @@
 // stretch has. Pure: it fills a buffer of pixels, which the live scape and the thumbnails put on their
 // canvases (scape.ts, thumbnails.ts); no DOM, so that it is tested in Node.
 //
-// It draws what the shapes did: either shape, each row as strongly as it is drawn (filling in, under a
+// It draws what the shapes did: any shape, each row as strongly as it is drawn (filling in, under a
 // cut), a stretch half out of the frame faint (a camera moving), the top row's upper halves cut off,
 // and the look's lines, found between neighbouring pixels whose stretches' classes differ. Bricks are
 // the shapes' own to the pixel: a brick is the pixels inside its edges, each rounded once as the
 // shapes round them.
 
-import { NONE, type Shape } from './core.ts';
+import { HEX_SLANT, NONE, type Shape } from './core.ts';
 
 /** Whether this machine keeps its numbers' bytes lowest first, as ImageData's pixels then read as one number each: [r, g, b, a] is a + b + g + r, highest first. */
 const LITTLE = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
@@ -32,8 +32,8 @@ const withAlpha = (c: number, a: number): number => (LITTLE ? ((c & 0xffffff) | 
  * Where the cells are, in a unit (the scape's CSS pixels) of which there are `dpr` device pixels: the
  * periods `va` to `vb` (vb not included; fractions while a camera moves) across the top, period `va`
  * starting at `x0`; the top edge at `top`; a period `cw` wide, a row `ch` high. As the shapes are laid
- * out: the stretch of k + 1 periods from y is a diamond whose side corners are at row k, or the brick
- * of row k from half-period 2y + k to 2y + k + 2.
+ * out: the stretch of k + 1 periods from y is a diamond whose side corners are at row k, the brick
+ * of row k from half-period 2y + k to 2y + k + 2, or the hexagon over that brick (hexagonCorners).
  */
 export type Geometry = {
   readonly shape: Shape;
@@ -73,11 +73,13 @@ export type Box = { readonly x: number; readonly y: number; readonly width: numb
  * otherwise (README, "Long series"). In CSS pixels, not the device's: what the shapes cost is how many
  * cells there are, whatever the screen's pixels. Diamonds below 2, where the shapes' smoothed edges
  * and the pixels look alike; bricks below 4, since a brick drawn pixel by pixel is the same as its
- * shape (their edges are rounded alike) and bricks as shapes cost the most.
+ * shape (their edges are rounded alike) and bricks as shapes cost the most; hexagons below 4 too,
+ * since as shapes they cost more still (each colour one path of many sides: at 3 pixels a cell, 16 ms
+ * a frame where diamonds take 3).
  */
-export const PIXEL_CELLS: Readonly<Record<Shape, number>> = { diamonds: 2, bricks: 4 };
+export const PIXEL_CELLS: Readonly<Record<Shape, number>> = { diamonds: 2, bricks: 4, hexagons: 4 };
 
-/** How wide cells are drawn pixel by pixel, a host's way: one width for either shape, or a width by shape (each left out the default). */
+/** How wide cells are drawn pixel by pixel, a host's way: one width for every shape, or a width by shape (each left out the default). */
 export type PixelCells = number | Partial<Record<Shape, number>>;
 
 /** Whether cells `cw` CSS pixels wide, of a shape, are drawn pixel by pixel: under the host's width (`setting`), else PIXEL_CELLS. */
@@ -160,6 +162,43 @@ export function drawPixels(out: Uint32Array, box: Box, g: Geometry, cells: Cells
         const idx = base[k] + s;
         put(row + px, idx, k, inside);
         // (lines only between stretches wholly in the frame)
+        if (classes && inside >= 1) marks[row + px] = (k << 8) | classes[idx];
+      }
+    }
+  } else if (g.shape === 'hexagons') {
+    // A pixel's middle u periods along the top and r rows down: in row k = floor(r) between the row's
+    // upper and lower corners; in the zigzag under them, row k's where it is inside its lower sides,
+    // else row k + 1's (hexagonAt, written out here for speed).
+    const T = HEX_SLANT;
+    const d = g.dpr;
+    const du = 1 / (d * g.cw);
+    // (a pixel's u from its column on the canvas, not in the box: the same number whatever the box, so
+    // that a middle a hair from a slanted side goes the same way in either)
+    const c0 = va - g.x0 / g.cw;
+    const u0 = (box.x + 0.5) * du + c0;
+    for (let py = 0; py < H; py++) {
+      const r = ((box.y + py + 0.5) / d - g.top) / g.ch;
+      if (r < 0) continue; // (the top row's tops, above the edge)
+      if (r > rows + 1) break;
+      const k0 = Math.floor(r);
+      const z = (r - k0 - (1 - T)) / T;
+      const half = k0 / 2;
+      const lo = Math.max(0, Math.floor((ya + half - u0) / du) - 1);
+      const hi = Math.min(W, Math.ceil((yb - half - u0) / du) + 1);
+      const row = py * W;
+      for (let px = lo; px < hi; px++) {
+        const w = (box.x + px + 0.5) * du + c0 - half;
+        let s = Math.floor(w);
+        let k = k0;
+        if (z > 0 && Math.abs(w - s - 0.5) > (1 - z) / 2) {
+          s = Math.floor(w - 0.5);
+          k = k0 + 1;
+        }
+        if (k >= rows || s < ya || s + k >= yb) continue;
+        const inside = Math.min(s + 1 - va, vb - (s + k));
+        if (inside <= 0) continue;
+        const idx = base[k] + s;
+        put(row + px, idx, k, inside);
         if (classes && inside >= 1) marks[row + px] = (k << 8) | classes[idx];
       }
     }

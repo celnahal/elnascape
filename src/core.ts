@@ -132,7 +132,9 @@ export const ROW_ROOM = 60;
  * of first period s by last period e, where the stretch of k + 1 periods from y is the square from
  * (y, y + k) to (y + 1, y + k + 1), the cut is a staircase, e = floor(s) + depth; turned 45 degrees,
  * as the diamonds are, a point (s, e) is at key s + e, row e - s.) Bricks go down each side in steps,
- * then along the last row's foot.
+ * then along the last row's foot. Hexagons go down each side in a sawtooth (each row's outer side,
+ * then its lower slant), then along the last row's lower slants, a zigzag, to a point where one
+ * stretch is left (hexagonCorners).
  */
 export function outlineOf(shape: Shape, a: number, b: number, depth = Infinity): [number, number][] {
   const m = b - a;
@@ -162,6 +164,7 @@ export function outlineOf(shape: Shape, a: number, b: number, depth = Infinity):
   }
   const rows = Math.ceil(Math.min(m, depth) - 1e-6);
   const foot = cut ? depth : rows;
+  if (shape === 'hexagons') return hexagonOutline(points, a, b, rows, foot);
   for (let k = 0; k < rows; k++) {
     points.push([2 * b - k, k + 1 < rows ? k + 1 : foot]);
     if (k + 1 < rows) points.push([2 * b - k - 1, k + 1]);
@@ -184,10 +187,95 @@ export function outlineUnder(shape: Shape, a: number, b: number, depth: number):
   const band = outlineOf(shape, a, b, depth);
   const rows = Math.ceil(depth - 1e-6);
   // where the cut meets each side: the diamonds' zigzag's ends; the corners of the last row of bricks shown
-  const right: [number, number] = shape === 'diamonds' ? band[2] : [2 * b - rows + 1, depth];
-  const left: [number, number] = shape === 'diamonds' ? band[band.length - 1] : [2 * a + rows - 1, depth];
+  // (hexagons': the last row shown's lower corners on each side, where its zigzag begins and ends)
+  const T = HEX_SLANT;
+  const right: [number, number] = shape === 'diamonds' ? band[2] : shape === 'hexagons' ? [2 * b - rows + 1, Math.max(rows - 1, depth - T)] : [2 * b - rows + 1, depth];
+  const left: [number, number] = shape === 'diamonds' ? band[band.length - 1] : shape === 'hexagons' ? [2 * a + rows - 1, Math.max(rows - 1, depth - T)] : [2 * a + rows - 1, depth];
   const points = [right, ...outlineOf(shape, a, b).filter(([, row]) => row >= depth), left];
   return points.filter((p, i) => i === 0 || p[0] !== points[i - 1][0] || p[1] !== points[i - 1][1]);
+}
+
+/**
+ * How far up a row hexagons reach (since 0.2.0): their slanted tops and bottoms each take this much of
+ * a row's height, their upright sides the rest. 0 would be bricks, 1 diamonds; a third makes them
+ * regular where a row is √3/2 of a period high, and near enough at ASPECT (sides 0.57 and 0.53 of a
+ * period).
+ */
+export const HEX_SLANT = 1 / 3;
+
+/**
+ * The corners of the hexagon of the stretch of k + 1 periods from y, as points [key, row] (outlineOf's)
+ * clockwise from its top: its top at row k - HEX_SLANT (the top row's poke above the edge is cut off
+ * where it is drawn), its upper corners at row k, where a brick's top corners would be, its lower
+ * corners at row k + 1 - HEX_SLANT, and its bottom at row k + 1, where the two stretches a period
+ * longer have their upper corners. Its upper sides
+ * are shared with the two stretches a period shorter (the one that starts with it on the left, the
+ * one that ends with it on the right), its upright sides with the stretches as long either side, its
+ * lower sides with the two a period longer. Written (j + 1) - T throughout, so that a corner shared by
+ * two rows is the same number in both.
+ */
+export function hexagonCorners(y: number, k: number): [number, number][] {
+  const T = HEX_SLANT;
+  const key = 2 * y + k;
+  return [
+    [key + 1, k - T],
+    [key + 2, k],
+    [key + 2, k + 1 - T],
+    [key + 1, k + 1],
+    [key, k + 1 - T],
+    [key, k],
+  ];
+}
+
+/**
+ * The stretch of a point among hexagons, or null above the top edge: u periods along the top from
+ * period 0, r rows down. Between a row's upper and lower corners, the row's; in the zigzag between its
+ * lower corners and its bottoms, the row's where the point is inside its lower sides, else the row's
+ * under it (whose upper sides those are). The stretch may be past the periods shown: the caller
+ * checks.
+ */
+export function hexagonAt(u: number, r: number): { y: number; k: number } | null {
+  if (!(r >= 0)) return null;
+  const T = HEX_SLANT;
+  const k = Math.floor(r);
+  const w = u - k / 2; // (row k's stretches are [y, y + 1) in w)
+  const z = (r - k - (1 - T)) / T; // how far down the zigzag, 0 to 1 (below 0: above it)
+  if (z <= 0) return { y: Math.floor(w), k };
+  const f = w - Math.floor(w);
+  if (Math.abs(f - 0.5) <= (1 - z) / 2) return { y: Math.floor(w), k };
+  return { y: Math.floor(w - 0.5), k: k + 1 };
+}
+
+/**
+ * Hexagons' outline after its top edge (outlineOf's points so far): down the right side, a row at a
+ * time, its upright side then its lower slant; along the last row's lower slants (to `foot`, the cut
+ * while it glides), and up the left side.
+ */
+function hexagonOutline(points: [number, number][], a: number, b: number, rows: number, foot: number): [number, number][] {
+  const T = HEX_SLANT;
+  const last = rows - 1;
+  // the last row's corners and bottoms, at its foot (a cut gliding between rows moves them with it)
+  const lower = Math.max(last, foot - T);
+  for (let k = 0; k < last; k++) {
+    points.push([2 * b - k, k + 1 - T]);
+    points.push([2 * b - k - 1, k + 1]);
+  }
+  points.push([2 * b - last, lower]);
+  // the zigzag along the foot: its bottoms evenly from the right's to the left's (at rest, a period apart)
+  const right = 2 * b - last - 1;
+  const left = 2 * a + last + 1;
+  const n = Math.max(0, Math.round((right - left) / 2));
+  for (let j = 0; j <= n; j++) {
+    const at = n ? right + ((left - right) * j) / n : (right + left) / 2;
+    if (j) points.push([at + (right - left) / n / 2, lower]);
+    points.push([at, foot]);
+  }
+  points.push([2 * a + last, lower]);
+  for (let k = last - 1; k >= 0; k--) {
+    points.push([2 * a + k + 1, k + 1]);
+    points.push([2 * a + k, k + 1 - T]);
+  }
+  return points;
 }
 
 // -------------------------------------------------------------------------------------------- colour
@@ -325,11 +413,13 @@ export const SCALES: readonly Scale[] = ['linear', 'eleven'];
 
 /**
  * How each stretch is drawn: diamonds, the grid of first period by last period turned 45 degrees (the
- * stretches that start together run down to the right, those that end together down to the left); or
- * bricks, each row a period longer and shifted half a brick.
+ * stretches that start together run down to the right, those that end together down to the left);
+ * bricks, each row a period longer and shifted half a brick; or hexagons (since 0.2.0), between the
+ * two: laid out as bricks, with slanted tops and bottoms as diamonds have (HEX_SLANT), so that each
+ * stretch shares a side with all six of its neighbours.
  */
-export type Shape = 'diamonds' | 'bricks';
-export const SHAPES: readonly Shape[] = ['diamonds', 'bricks'];
+export type Shape = 'diamonds' | 'bricks' | 'hexagons';
+export const SHAPES: readonly Shape[] = ['diamonds', 'bricks', 'hexagons'];
 
 /**
  * Lines along the cells' edges, between stretches that differ:

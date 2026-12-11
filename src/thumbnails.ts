@@ -3,7 +3,7 @@
 // few a frame, those in the window first, so that a change of look or places never holds a page up.
 // A canvas keeps the size its CSS gives it; the picture fits inside, centred along the top.
 
-import { ASPECT, DEFAULT_LOOK, EDGE, NONE, categoryCss, cellIndex, cssFor, isCategorical, lengthOf, lookCss, sameLook, stepsFor, type AnySeries, type Look, type Theme } from './core.ts';
+import { ASPECT, DEFAULT_LOOK, EDGE, NONE, hexagonCorners, outlineOf, categoryCss, cellIndex, cssFor, isCategorical, lengthOf, lookCss, sameLook, stepsFor, type AnySeries, type Look, type Theme } from './core.ts';
 import { forcedColors, resolveColor, rgbaOf } from './dom.ts';
 import { lineClasses, lineSegments } from './lines.ts';
 import { byPixels, drawPixels, packColors, packRgba, type PixelCells } from './pixels.ts';
@@ -123,6 +123,37 @@ export function drawScape(canvas: HTMLCanvasElement, s: AnySeries, o: DrawOption
     ctx.moveTo(x0, y0);
     ctx.lineTo(x0 + tw, y0);
     ctx.lineTo(x0 + tw / 2, y0 + l * ch);
+    ctx.closePath();
+  } else if (look.shape === 'hexagons') {
+    const hx = (key: number) => x0 + (key / 2) * cw;
+    const hy = (row: number) => y0 + row * ch;
+    if (!pixels) {
+      // each hexagon, those of a colour as one path; the top row's tops cut off
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, y0, canvas.width, canvas.height);
+      ctx.clip();
+      const batches = new Map<number, Path2D>();
+      for (let k = 0; k < l; k++) {
+        for (let i = 0; i + k < l; i++) {
+          const c = step(i, k);
+          let p = batches.get(c);
+          if (!p) batches.set(c, (p = new Path2D()));
+          const pts = hexagonCorners(i, k);
+          p.moveTo(hx(pts[0][0]), hy(pts[0][1]));
+          for (let j = 1; j < 6; j++) p.lineTo(hx(pts[j][0]), hy(pts[j][1]));
+          p.closePath();
+        }
+      }
+      for (const [c, p] of batches) {
+        ctx.fillStyle = css[c];
+        ctx.fill(p);
+      }
+      ctx.restore();
+    }
+    // the sawtooth
+    ctx.beginPath();
+    outlineOf('hexagons', 0, l).forEach(([key, row], j) => (j ? ctx.lineTo(hx(key), hy(row)) : ctx.moveTo(hx(key), hy(row))));
     ctx.closePath();
   } else {
     if (!pixels) {

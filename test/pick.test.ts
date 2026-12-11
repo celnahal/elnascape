@@ -1,13 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { pickCell, type PickCell, type PickFrame } from '../src/pick.ts';
+import { SHAPES, hexagonAt, type Shape } from '../src/core.ts';
 
 // 112 periods, 1914 to 2025, at 5 pixels a period: a century-old series on a laptop
-const frame = (diamonds: boolean, a = 1914, b = 2025): PickFrame => ({ x0: 60, top: 56, cw: 5, ch: 4, va: a, a, b, diamonds });
+const frame = (shape: Shape, a = 1914, b = 2025): PickFrame => ({ x0: 60, top: 56, cw: 5, ch: 4, va: a, a, b, shape });
 
-/** The scape's hit test before 0.4.0: only a point inside the triangle picks a stretch. */
+/** The scape's hit test before 0.4.0 (and hexagons' own, core's): only a point inside the triangle picks a stretch. */
 function strict(f: PickFrame, px: number, py: number): PickCell | null {
-  if (f.diamonds) {
+  if (f.shape === 'hexagons') {
+    const c = hexagonAt((px - f.x0) / f.cw + f.va, (py - f.top) / f.ch);
+    if (!c || c.y < f.a || c.y + c.k > f.b) return null;
+    return c;
+  }
+  if (f.shape === 'diamonds') {
     const u = (px - f.x0) / f.cw + f.va;
     const r = (py - f.top) / f.ch;
     if (r < 0) return null;
@@ -23,9 +29,8 @@ function strict(f: PickFrame, px: number, py: number): PickCell | null {
   return { y, k };
 }
 
-for (const diamonds of [false, true]) {
-  const shape = diamonds ? 'diamonds' : 'bricks';
-  const f = frame(diamonds);
+for (const shape of SHAPES) {
+  const f = frame(shape);
   const W = 112 * 5;
   const H = 112 * 4;
 
@@ -62,8 +67,9 @@ for (const diamonds of [false, true]) {
   test(`${shape}: beside a side, the stretch on that side at the point's height`, () => {
     for (let k = 0; k <= 111; k++) {
       const py = f.top + (k + 0.5) * f.ch;
-      const left = f.x0 + ((diamonds ? k + 0.5 : k) / 2) * f.cw;
-      const right = f.x0 + W - ((diamonds ? k + 0.5 : k) / 2) * f.cw;
+      // (half way down a row: the diamonds' side half a row in; bricks' and hexagons' upright)
+      const left = f.x0 + ((shape === 'diamonds' ? k + 0.5 : k) / 2) * f.cw;
+      const right = f.x0 + W - ((shape === 'diamonds' ? k + 0.5 : k) / 2) * f.cw;
       for (const out of [1, 15, 39]) {
         // from the first period on the left, to the last on the right
         assert.deepEqual(pickCell(f, left - out, py, null, 40, 0), { y: 1914, k }, `left of row ${k}`);
@@ -110,10 +116,10 @@ for (const diamonds of [false, true]) {
 }
 
 test('a single period shown: its one cell, from all around', () => {
-  for (const diamonds of [false, true]) {
-    const f: PickFrame = { x0: 100, top: 50, cw: 400, ch: 320, va: 1990, a: 1990, b: 1990, diamonds };
-    // a side at the height 150: straight down for bricks, slanting in for diamonds
-    const side = diamonds ? (100 / 320 / 2) * 400 : 0;
+  for (const shape of SHAPES) {
+    const f: PickFrame = { x0: 100, top: 50, cw: 400, ch: 320, va: 1990, a: 1990, b: 1990, shape };
+    // a side at the height 150: straight down for bricks and hexagons (above their lower corners), slanting in for diamonds
+    const side = shape === 'diamonds' ? (100 / 320 / 2) * 400 : 0;
     for (const [px, py] of [
       [300, 30],
       [100 + side - 10, 150],
@@ -121,22 +127,21 @@ test('a single period shown: its one cell, from all around', () => {
       [300, 380],
       [300, 200],
     ]) {
-      assert.deepEqual(pickCell(f, px, py, null, 40, 3), { y: 1990, k: 0 }, `${diamonds} ${px},${py}`);
+      assert.deepEqual(pickCell(f, px, py, null, 40, 3), { y: 1990, k: 0 }, `${shape} ${px},${py}`);
     }
   }
 });
 
 test('nothing drawn, nothing picked', () => {
-  assert.equal(pickCell({ x0: 0, top: 50, cw: 0, ch: 0, va: 0, a: 0, b: 9, diamonds: false }, 0, 60, null, 40, 3), null);
-  assert.equal(pickCell({ x0: 0, top: 50, cw: NaN, ch: NaN, va: 0, a: 0, b: 9, diamonds: true }, 0, 60, null, 40, 3), null);
+  assert.equal(pickCell({ x0: 0, top: 50, cw: 0, ch: 0, va: 0, a: 0, b: 9, shape: 'bricks' }, 0, 60, null, 40, 3), null);
+  assert.equal(pickCell({ x0: 0, top: 50, cw: NaN, ch: NaN, va: 0, a: 0, b: 9, shape: 'diamonds' }, 0, 60, null, 40, 3), null);
 });
 
-for (const diamonds of [false, true]) {
-  const shape = diamonds ? 'diamonds' : 'bricks';
+for (const shape of SHAPES) {
   test(`${shape}: cut at a depth, the last row shown is the foot`, () => {
     const depth = 20;
-    const f = { ...frame(diamonds), rows: depth };
-    const whole = frame(diamonds);
+    const f = { ...frame(shape), rows: depth };
+    const whole = frame(shape);
     const foot = f.top + depth * f.ch;
     for (let py = f.top - 20.0291; py < foot + 60; py += 0.7) {
       for (let px = f.x0 - 20.0137; px < f.x0 + 112 * 5 + 20; px += 0.9) {
@@ -156,3 +161,39 @@ for (const diamonds of [false, true]) {
     assert.notEqual(pickCell(f, mid, foot - 1, { y: 1960, k: depth }, 40, 3)?.k, depth);
   });
 }
+
+test('hexagons: a hexagon holds the point a little past its slanted sides, and not past its corners', () => {
+  const f = frame('hexagons');
+  // the stretch of 3 periods from 1950, row 2: its top at row 2 - 1/3, upper corners at row 2
+  const held = { y: 1950, k: 2 };
+  const left = f.x0 + (1950 - 1914 + 1) * f.cw; // (2y + k = its left side, in half-periods: 1950 + 1 periods in)
+  const mid = left + f.cw / 2;
+  const tip = f.top + (2 - 1 / 3) * f.ch;
+  // just above its top, within the hold: still it; without a hold, the stretch above
+  assert.deepEqual(pickCell(f, mid, tip - 1, held, 40, 3), held);
+  assert.notDeepEqual(pickCell(f, mid, tip - 1, null, 40, 0), held);
+  // well above its top, past the hold: not it
+  assert.notDeepEqual(pickCell(f, mid, tip - 3.5, held, 40, 3), held);
+});
+
+test('hexagons: inside a hexagon, at its corners and its middle, that stretch', () => {
+  const f = frame('hexagons');
+  for (const [y, k] of [
+    [1950, 0],
+    [1950, 5],
+    [1914, 40],
+    [1990, 35],
+  ]) {
+    const x = f.x0 + (y - 1914 + k / 2) * f.cw; // its left side
+    const t = f.top + k * f.ch; // its upper corners
+    for (const [dx, dy] of [
+      [0.5, 0.5], // its middle
+      [0.05, 0.05], // just inside its upper left corner
+      [0.95, 0.6], // just inside its lower right corner
+      [0.5, 0.99], // just above its bottom
+      [0.5, k ? -0.3 : 0.01], // just under its top (cut off in the top row)
+    ]) {
+      assert.deepEqual(pickCell(f, x + dx * f.cw, t + dy * f.ch, null, 40, 0), { y, k }, `${y}, ${k}: ${dx}, ${dy}`);
+    }
+  }
+});

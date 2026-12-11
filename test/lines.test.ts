@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { joinSegments, lineClasses, lineSegments, type Point, type Segment } from '../src/lines.ts';
-import { DEFAULT_LOOK, NONE, STRENGTHS, cellIndex, type CategorySeries, type Series, type Shape } from '../src/core.ts';
+import { DEFAULT_LOOK, NONE, SHAPES, STRENGTHS, cellIndex, hexagonAt, type CategorySeries, type Series, type Shape } from '../src/core.ts';
 
 /** The stretch (y, k) a point of the triangle is inside, for a shape: as the scape lays its cells out. */
 function cellAt(shape: Shape, [key, row]: Point): { y: number; k: number } {
+  if (shape === 'hexagons') return hexagonAt(key / 2, row) ?? { y: NaN, k: NaN };
   if (shape === 'diamonds') {
     const s = (key - row) / 2;
     const e = (key + row) / 2;
@@ -31,7 +32,7 @@ function neighbours(shape: Shape, a: number, b: number): [{ y: number; k: number
   for (let k = 0; k < b - a; k++) {
     for (let y = a; y + k < b; y++) {
       if (k > 0) out.push([{ y, k }, { y, k: k - 1 }], [{ y, k }, { y: y + 1, k: k - 1 }]);
-      if (shape === 'bricks' && y + 1 + k < b) out.push([{ y, k }, { y: y + 1, k }]);
+      if (shape !== 'diamonds' && y + 1 + k < b) out.push([{ y, k }, { y: y + 1, k }]);
     }
   }
   return out;
@@ -55,7 +56,7 @@ test('diamonds: two classes split at a period are one straight line between them
   assert.equal(runs[0].length, 6);
 });
 
-for (const shape of ['diamonds', 'bricks'] as const) {
+for (const shape of SHAPES) {
   test(`${shape}: a line exactly between every two neighbours that differ, and nowhere else`, () => {
     let seed = 7;
     const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);

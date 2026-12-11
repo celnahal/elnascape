@@ -63,6 +63,21 @@ by hand.
 - **Lines between stretches are seams of the page by default.** Pale cells read better with lines in
   the ink; the README says how.
 
+## Shapes
+
+- **Hexagons (0.2.0), and no other new shape.** A stretch's cell must sit centred under its own
+  periods, so the cells' middles are fixed: rows half a period apart, a row a length. With every cell
+  the same shape and no gaps, that shape must tile the page by sliding alone, and the only convex
+  shapes that do are parallelograms and hexagons whose opposite sides are parallel. Diamonds and
+  bricks are the two ends of those hexagons (all slant, or none). Octagons, circles and triangles
+  leave a gap or need a second tile, which would show something that is no stretch; they were
+  sketched (2026-12-11) and left out.
+- **The slant is fixed, a third of a row (`HEX_SLANT`)**, not an option: regular hexagons at an aspect
+  of √3/2, and near enough at the default 0.8 (sides 0.57 and 0.53 of a period). The geometry is
+  written with the slant as one constant, so an option for it later is plumbing, not new geometry.
+- **Hexagons are drawn as diamonds are, not as bricks**: smoothed sides, one path a colour, the top
+  row cut off at the top edge. A brick's edges are rounded to whole pixels; a slanted side can't be.
+
 ## Long series
 
 - **Small cells are drawn by the pixel** (`src/pixels.ts`): each pixel takes the colour of the one
@@ -74,6 +89,14 @@ by hand.
 - **Diamonds switch under 2 CSS pixels**: on shapes the slowest frame is then about 7 to 9 ms (300
   periods in 620 pixels), and under 2 pixels a cell the two drawings look alike. **Bricks switch under
   4**: their pixels are their shapes, and as shapes they cost the most (19 ms at 300 periods).
+  **Hexagons switch under 4**, as bricks do, though their slanted sides then come out in steps: as
+  shapes they cost the most of the three. On the GPU (`checks/frames.js`, `gpu: true`), a glide's
+  frame as shapes at 200 periods (3.1 pixels a cell) took 16 ms and at 300 periods 65 ms, where
+  diamonds took 2.8 and 5.3; by the pixel, 3.8 and 2.5 ms. At 150 periods (4.1 pixels), as shapes,
+  8.1 ms, about what diamonds cost at 300 periods, just over their switch. Each
+  colour is one path of many sides, and the cost grows faster than the cells. Filling the paths a few
+  rows at a time was faster (13 ms at 300 periods) but left a seam between same-coloured neighbours
+  at each join; each run as a box and triangles was no faster; a hexagon a path, slower.
 - **Small cells come out a little deeper in colour** than shapes drew them, since shapes let the page
   through every seam between two colours. This was measured, and the README says it.
 

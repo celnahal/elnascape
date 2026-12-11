@@ -190,7 +190,7 @@ classes to them, and any children the host put there stay, after the scape's.
 
 | Option | Default | |
 |---|---|---|
-| `look` | `DEFAULT_LOOK` | `{ palette, scale, shape, categories?, lines? }`: `'orange-grey-blue'` (the default) `\| 'red-white-blue' \| 'red-black-blue' \| 'black-white-gold'` (or a `Palette` of your own), `'linear' \| 'eleven'`, `'diamonds' \| 'bricks'`; a category series' colours, `'eight'` (the default) or a `CategoryPalette` of your own; lines between stretches that differ, `true` or a list of places (above, "Lines"). |
+| `look` | `DEFAULT_LOOK` | `{ palette, scale, shape, categories?, lines? }`: `'orange-grey-blue'` (the default) `\| 'red-white-blue' \| 'red-black-blue' \| 'black-white-gold'` (or a `Palette` of your own), `'linear' \| 'eleven'`, `'diamonds' \| 'bricks' \| 'hexagons'` (below, "Shapes"); a category series' colours, `'eight'` (the default) or a `CategoryPalette` of your own; lines between stretches that differ, `true` or a list of places (above, "Lines"). |
 | `theme` | `'auto'` | `'light' \| 'dark'`, the palette's colours to draw. `'auto'`: by the page behind the scape (`--elnascape-surface`). |
 | `aspect` | `ASPECT` (0.8) | The triangle's height over its width. |
 | `motion` | `MOTION` | `{ move, swap, recolor, fill, drop }`: how long the glide, a new series' fade, a crossfade and the first fill take (ms; 0 for none), and how far a new series settles (px). |
@@ -207,7 +207,7 @@ classes to them, and any children the host put there stay, after the scape's.
 | `depthHandle` | `false` | The depth's handle on the triangle's right side, for the reader (below, "The depth"). Without it a host can still cut the rows with `setDepth`, from a control of its own. |
 | `rows` | the scape's own | Which rows are labelled down the triangle's left, by length: a list (`[5, 18, 25, 35]`), or `(shown, depth) => list`, asked at each draw. Exactly those, where they fit (below, "The depth"). |
 | `clickRows` | `false` | A click or tap on a row's label cuts the rows there; on the last row shown's, every row again. |
-| `pixelCells` | `PIXEL_CELLS` | Cells narrower than this many CSS pixels are drawn pixel by pixel (below, "Long series"): one width for either shape, or `{ diamonds, bricks }`. By default diamonds under 2, bricks under 4. `0` for shapes always. |
+| `pixelCells` | `PIXEL_CELLS` | Cells narrower than this many CSS pixels are drawn pixel by pixel (below, "Long series"): one width for every shape, or `{ diamonds, bricks, hexagons }`. By default diamonds under 2, bricks and hexagons under 4. `0` for shapes always. |
 
 Methods: `setSeries(series, { a?, b?, animate? })` (fades the new series in where the last one was;
 with `animate: false`, draws it there at once),
@@ -231,6 +231,30 @@ Events:
 
 `via` in `point` and `tip`: `pointer` (a mouse), `keyboard`, `tap` (a first tap), `hold` (a finger
 held and sliding) or `timeline`.
+
+### Shapes
+
+`look.shape` says how each stretch is drawn. All three put a stretch's cell under its own periods,
+centred on their middle, a row down for each period longer; they differ in which neighbours a cell
+shares a side with.
+
+- **`'diamonds'`** (the default): the grid of first period by last period, turned. A diamond shares
+  its sides with the four stretches a period longer or shorter at one end, so the stretches that start
+  together run down in a straight line to the right, and those that end together to the left. The
+  top row is half-diamonds, cut off at the top edge, and the triangle's sides are straight.
+- **`'bricks'`**: each row a period longer and shifted half a brick. A brick shares its sides with all
+  six neighbours: those four, and the stretches as long either side of it. The triangle's sides are
+  steps.
+- **`'hexagons'`**: laid out as bricks, with slanted tops and bottoms as diamonds have
+  (`HEX_SLANT`, a third of a row: regular hexagons at an `aspect` of √3/2, close to them at the
+  default 0.8). Six neighbours, as bricks have, and lines between stretches that differ
+  (above, "Lines") run three ways, not two, so they follow a region's border more closely. The top
+  row is cut off flat at the top edge, the triangle's sides are a sawtooth, and the depth's cut a
+  zigzag, as the diamonds'.
+
+Diamonds and bricks are the two ends of one family of hexagons: slant a brick's top and bottom all
+the way and it is a diamond. Shapes that leave gaps or need a second kind of tile (octagons, circles,
+triangles) are not offered: what shows in a gap stands for no stretch.
 
 ### Pointing
 
@@ -264,8 +288,8 @@ rows, a band as wide as the triangle) and leaves out the longer ones, as a reade
 periods long would see the series. The periods shown stay as they were; the depth is a second
 choice, down the triangle, beside the timeline's choice along it.
 
-- **Where the rows are cut**, diamonds end in a zigzag, the lower sides of the last row's diamonds
-  (each one a whole stretch of that length); bricks along the last row's foot. The rows under the cut
+- **Where the rows are cut**, diamonds and hexagons end in a zigzag, the lower sides of the last row's
+  cells (each one a whole stretch of that length); bricks along the last row's foot. The rows under the cut
   stay where they were, faint, so that nothing on the page moves, and they can't be pointed at,
   opened or stepped to. Just under the cut (within `reach`), the pointer points at the last row's
   stretch over it, as under the foot.
@@ -344,7 +368,7 @@ goes on from there in the frames after.
 A scape looks continuous by having many periods (a temperature a day, a river's flow a week, the bars
 of a piece of music): hundreds to thousands, not blended colours. Drawn as shapes, a picture costs as
 much as it has cells, and 1,500 periods have 1,125,750. So where cells are narrower than
-`pixelCells` (by default diamonds under 2 CSS pixels, bricks under 4), the scape and the thumbnails
+`pixelCells` (by default diamonds under 2 CSS pixels, bricks and hexagons under 4), the scape and the thumbnails
 draw them pixel by pixel: each device pixel takes the colour of the one stretch under its middle
 (`src/pixels.ts`). A picture then costs as much as it has pixels, whatever the series' length.
 
@@ -365,7 +389,7 @@ What changes, and what doesn't:
 
 - **Everything drawn over the cells is as before**: the camera's glide, the first fill, the depth
   cut, a new look's crossfade and a new series' fade, the funnel, the marks, the ring around
-  the stretch pointed at; both shapes, both kinds of series, light and dark pages, forced colours.
+  the stretch pointed at; every shape, both kinds of series, light and dark pages, forced colours.
   Pointing never looked at the drawing. The lines are found between neighbouring pixels whose
   stretches' classes differ, as wide as `--elnascape-lines-width`, in `--elnascape-lines`.
 - **Every pixel is a stretch that is there.** Where several stretches share a pixel, one of them shows
@@ -373,6 +397,10 @@ What changes, and what doesn't:
 - **Bricks are the same** at rest: a brick is the pixels inside its edges, rounded as its shape rounds
   them. While they fade, a level or two of 255 apart (they fade as one picture, not brick by brick).
 - **Diamonds lose their smoothed edges**, at under 2 CSS pixels a blur of a pixel or so.
+- **Hexagons lose their smoothed edges** under 4 CSS pixels: their slants come out in steps of a
+  pixel. As shapes they cost the most of the three, each colour one path of many sides: a frame of a
+  glide (Chrome on the GPU, 620 CSS pixels) at 150 periods took 8.1 ms where diamonds took 3.1, and
+  as shapes at 200 and 300 periods 16 and 65 ms. By the pixel, 3.8 and 2.5 ms.
 - **Small cells are a little deeper in colour.** Shapes let the page through where two colours meet
   (each colour is one shape, and two shapes' smoothed edges don't quite cover a pixel between them);
   where cells are small nearly every pixel is such a seam, and a smooth series' picture at 1 to 2
@@ -488,7 +516,7 @@ that page: the clip's id and the title's are made from it. Fixed colours (`color
 `'dark'`) are fills on the shapes, with no `<style>` at all. `'auto'` colours need a `<style>` for the
 dark page's rule, and its classes are named after the `id` (`.temps-b3`), so two pictures in one page
 never colour each other's cells. `crisp` (default true) draws with crisp edges: no hairline seams where
-two colours meet, but the diamonds' slanted sides in steps.
+two colours meet, but the diamonds' and hexagons' slanted sides in steps.
 
 ### The pure core (`@elnahal/elnascape/core`)
 

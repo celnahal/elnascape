@@ -3,8 +3,8 @@
 //
 // Cells are 10 wide and 8 high, so a triangle is a little wider than it is tall, as the live one is.
 // Colours come in `bins` (31 by default, so that each of a palette's eleven colours lands on one);
-// neighbouring cells of one colour are drawn as one shape (along a row of bricks, or of diamonds that
-// end in the same period), and each colour is one path, so a hundred periods stay a few dozen
+// neighbouring cells of one colour are drawn as one shape (along a row of bricks or hexagons, or of
+// diamonds that end in the same period), and each colour is one path, so a hundred periods stay a few dozen
 // kilobytes. With `colors: 'auto'`, light and dark follow the reader's system. A thin line goes around
 // it, the picture a hair larger than the triangle to hold it.
 //
@@ -20,6 +20,7 @@ import {
   ASPECT,
   DEFAULT_LOOK,
   EDGE,
+  HEX_SLANT,
   STRENGTHS,
   categoryColors,
   categoryCount,
@@ -29,6 +30,7 @@ import {
   lengthOf,
   lookColors,
   NONE,
+  outlineOf,
   paletteOf,
   rgbHex,
   cellIndex,
@@ -157,6 +159,49 @@ function brickPaths(n: number, from: number, bins: number, binAt: (i: number, k:
   return paths;
 }
 
+/**
+ * Hexagons, row by row: a run of one colour along a row as one shape, its tops a zigzag and its
+ * bottoms another (the top row's tops are cut off by the picture's clip).
+ */
+function hexagonPaths(n: number, from: number, bins: number, binAt: (i: number, k: number) => number, CH: number): string[][] {
+  const paths: string[][] = Array.from({ length: bins }, () => []);
+  const T = HEX_SLANT;
+  const f = (v: number) => +v.toFixed(4);
+  const at = (key: number, row: number) => `${f((key * CW) / 2)} ${f(row * CH)}`;
+  for (let k = 0; k < n; k++) {
+    let runBin = -1;
+    let runStart = 0;
+    let runLen = 0;
+    const flush = () => {
+      if (runBin >= 0) {
+        const k0 = 2 * runStart + k;
+        let d = `M${at(k0, k)}`;
+        for (let j = 0; j < runLen; j++) d += `L${at(k0 + 2 * j + 1, k - T)}L${at(k0 + 2 * j + 2, k)}`;
+        d += `L${at(k0 + 2 * runLen, k + 1 - T)}`;
+        for (let j = runLen - 1; j >= 0; j--) d += `L${at(k0 + 2 * j + 1, k + 1)}L${at(k0 + 2 * j, k + 1 - T)}`;
+        paths[runBin].push(d + 'z');
+      }
+      runBin = -1;
+      runLen = 0;
+    };
+    for (let i = 0; i + k < n; i++) {
+      const bin = binAt(from + i, k);
+      if (bin === runBin) {
+        runLen++;
+        continue;
+      }
+      flush();
+      if (bin >= 0) {
+        runBin = bin;
+        runStart = i;
+        runLen = 1;
+      }
+    }
+    flush();
+  }
+  return paths;
+}
+
 const esc = (t: string) => t.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
 
 /** A series' scape as an SVG document (a string). */
@@ -188,7 +233,12 @@ export function renderSvg(series: AnySeries, options: SvgOptions = {}): string {
   };
   const diamonds = look.shape === 'diamonds';
   const CH = +(CW * (options.aspect ?? ASPECT)).toFixed(4);
-  const paths = diamonds ? diamondPaths(n, from, colorBins + 1, binAt) : brickPaths(n, from, colorBins + 1, binAt, CH);
+  const hexagons = look.shape === 'hexagons';
+  const paths = diamonds
+    ? diamondPaths(n, from, colorBins + 1, binAt)
+    : hexagons
+      ? hexagonPaths(n, from, colorBins + 1, binAt, CH)
+      : brickPaths(n, from, colorBins + 1, binAt, CH);
 
   const id = options.id ?? '';
   if (id && !/^[A-Za-z][\w-]*$/.test(id)) throw new Error(`the id "${id}" must be a letter, then letters, digits, '-' and '_'`);
@@ -221,10 +271,14 @@ export function renderSvg(series: AnySeries, options: SvgOptions = {}): string {
   const titleId = id && options.title !== undefined ? `${id}-title` : '';
   const descId = id && options.desc !== undefined ? `${id}-desc` : '';
 
-  // the line: the triangle's three sides (diamonds) or its steps (bricks, each row half a brick in)
+  // the line: the triangle's three sides (diamonds), its steps (bricks, each row half a brick in), or
+  // its sawtooth (hexagons, outlineOf's)
   let edge = `M0 0H${w}`;
   if (diamonds) edge += `L${w / 2} ${h}Z`;
-  else {
+  else if (hexagons) {
+    const f = (v: number) => +v.toFixed(4);
+    edge = outlineOf('hexagons', 0, n).map(([key, row], j) => `${j ? 'L' : 'M'}${f((key * CW) / 2)} ${f(row * CH)}`).join('') + 'Z';
+  } else {
     for (let k = 0; k < n; k++) edge += `V${(k + 1) * CH}` + (k + 1 < n ? `H${w - ((k + 1) * CW) / 2}` : '');
     edge += `H${((n - 1) * CW) / 2}`;
     for (let k = n - 1; k > 0; k--) edge += `V${k * CH}H${((k - 1) * CW) / 2}`;
@@ -273,7 +327,10 @@ export function renderSvg(series: AnySeries, options: SvgOptions = {}): string {
     ? // diamonds: the grid turned 45 degrees, the top row's upper halves cut off at the top edge
       `<clipPath id="${clip}"><rect width="${w}" height="${h}"/></clipPath>` +
       `<g clip-path="url(#${clip})"><g transform="matrix(${CW / 2} ${-CH} ${CW / 2} ${CH} 0 0)">${cells}</g></g>`
-    : cells;
+    : hexagons
+      ? // hexagons: the top row's tops cut off at the top edge
+        `<clipPath id="${clip}"><rect width="${w}" height="${h}"/></clipPath><g clip-path="url(#${clip})">${cells}</g>`
+      : cells;
   const stroke = auto ? `class="${pre}e"` : `fill="none" stroke="${edgeColor}" stroke-width="1"`;
   const line = outline ? `<path ${stroke} d="${edge}" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision"/>` : '';
   const linesPaint = auto

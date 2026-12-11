@@ -5,7 +5,7 @@
 // path. The lines follow the cells exactly, so they are steps where the cells are large and look
 // smooth where they are small; they never cut a cell, and never stand for a stretch that isn't there.
 
-import { NONE, STRENGTHS, categorySteps, categoryCount, cellCount, cellIndex, isCategorical, lengthOf, lineLevels, type Look, type AnySeries, type Shape } from './core.ts';
+import { NONE, STRENGTHS, categorySteps, categoryCount, cellCount, cellIndex, hexagonCorners, isCategorical, lengthOf, lineLevels, type Look, type AnySeries, type Shape } from './core.ts';
 
 /** A point on the triangle: [key, row], as outlineOf's. */
 export type Point = readonly [number, number];
@@ -48,6 +48,8 @@ export function lineClasses(s: AnySeries, look: Look, steps?: Uint8Array): Uint8
  * Diamonds (the grid of first period by last period, turned): a stretch's two upper sides, each
  * shared with a stretch a period shorter, one ending with it and one starting with it. Bricks: the side
  * between two bricks of a row, and the two halves of a brick's top, under the two bricks above it.
+ * Hexagons: as bricks, with its two upper sides slanted (hexagonCorners); the top row's are above the
+ * edge, cut off.
  */
 export function lineSegments(shape: Shape, a: number, b: number, rows: number, classAt: (y: number, k: number) => number): Segment[][] {
   const byRow: Segment[][] = [];
@@ -58,7 +60,18 @@ export function lineSegments(shape: Shape, a: number, b: number, rows: number, c
       const c = classAt(y, k);
       if (c < 0) continue;
       const key = 2 * y + k;
-      if (shape === 'diamonds') {
+      if (shape === 'hexagons') {
+        const [tip, ur, lr, , , ul] = hexagonCorners(y, k);
+        if (y + 1 + k < b) {
+          const next = classAt(y + 1, k);
+          if (next >= 0 && next !== c) row.push([ur, lr]);
+        }
+        if (k === 0) continue;
+        const left = classAt(y, k - 1);
+        const right = classAt(y + 1, k - 1);
+        if (left >= 0 && left !== c) row.push([ul, tip]);
+        if (right >= 0 && right !== c) row.push([tip, ur]);
+      } else if (shape === 'diamonds') {
         if (k === 0) continue;
         const left = classAt(y, k - 1); // the stretch a period shorter that starts with it
         const right = classAt(y + 1, k - 1); // and the one that ends with it
