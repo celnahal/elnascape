@@ -47,6 +47,25 @@ by hand.
 - **A mouse points from anywhere on the page within that reach** (a listener on the window), since the
   triangle's top corners and foot touch its canvas's sides. Clicks open only on the canvas, so the
   scape never takes a host's click.
+- **Not through what lies over the scape (0.2.1).** The listener on the window knows where the mouse
+  is, not what it is on: with a host's panel open over the triangle, the mouse on the panel pointed at
+  the stretches under it, and their tips came up over the panel (the first host met it, 2026-12-11).
+  The scape now asks what the mouse is on (`src/cover.ts`).
+  - **The scape tells by itself**, from the element under the mouse and its box. The other way was
+    an attribute for a host to put on its panels: a host that forgot one would have the bug back, and
+    the first host would have had to change its page.
+  - **What the stage is inside is the page under it**, never over it. Anything else the mouse is on
+    inside the canvas's box is over it, a host's own control in the stage too.
+  - **Past the box, a box that overlaps the canvas's is over it.** A page can't say which of two
+    elements is drawn on top without a hit test at every move. So a backdrop larger than the canvas
+    and under it, where it is not one of the stage's ancestors, counts as over it from the reach;
+    `pointer-events: none` on it says otherwise.
+  - **A panel wholly beside the canvas is the page beside the scape**: nothing of the triangle is
+    hidden there, and the edges reach across it as across a heading. An open popover or a modal
+    dialog is over everything, wherever it is.
+  - **A panel that opens under a mouse at rest** (by a key, say) leaves a tip that was up until the
+    mouse moves: nothing tells the page. Before pointing again after a change of series or
+    periods, the scape asks again what the mouse is on.
 - **Beside a side, the pointer's height picks the stretch**, so that climbing a side is moving up or
   down.
 - **A stretch holds the pointer 3 pixels past its border** (`hold`, at most nearly half a cell), so

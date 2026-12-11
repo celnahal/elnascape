@@ -55,6 +55,8 @@ the owner to pass on, never changed there from here.
 - `npm run check && npm test`, and `npm run pack:check` for anything that changes what is packed.
 - The demo (`npm run dev`), in a browser that is on screen, with both Styles. A hidden browser pane
   pauses animation frames, so a canvas read there can be a frame from the middle of an animation.
+- For a change to pointing, `checks/covered.js` (what lies over the scape, and that the edges still
+  reach where nothing does).
 - For a change of series, `checks/at-once.js`. For a change to how cells are drawn,
   `checks/old-new.js` (`main`'s `src`, copied into `checks/out/old/src`, against this one's, frame by
   frame) and `checks/frames.js` (frame times, at 40 to 1,500 periods). Each file's header says how.
