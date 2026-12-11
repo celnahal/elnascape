@@ -1,0 +1,11 @@
+# What GitHub writes as a release's notes (`gh release create --generate-notes`, by the Release
+# workflow): the pull requests merged since the last release. Dependabot's go under a heading of their
+# own. PUBLISHING.md.
+changelog:
+  categories:
+    - title: Changes
+      labels: ['*']
+      exclude:
+        authors: [dependabot]
+    - title: Dependencies
+      labels: ['*']

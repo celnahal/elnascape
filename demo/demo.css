@@ -1,0 +1,211 @@
+/* The demo pages' own look (not the scape's: it takes the page it is on). */
+:root {
+  color-scheme: light dark;
+  --page: #f5f6f8;
+  --surface: #ffffff;
+  --ink: #15181c;
+  --ink-2: #454b55;
+  --ink-3: #676e78;
+  --line: #dde1e6;
+  --axis: #c2c6cc;
+  /* (the scape is not told these: with Style "elnascape" it shows its own look, from the page's text and background) */
+}
+/*
+  A host's own look for the scape (Style "a host's own"): nothing but settings a host may make, its
+  colours and labels here and its palette, scale, shape, aspect and motion as options (styled.ts).
+  Applied by putting the class on an element above the scape.
+*/
+.styled {
+  --elnascape-ink: #2b2418;
+  --elnascape-ink-3: #7a6f5c;
+  --elnascape-surface: #fbf7ee;
+  --elnascape-axis: #cfc5b0;
+  --elnascape-funnel: rgb(190 129 10 / 0.1);
+  --elnascape-font: Georgia, 'Times New Roman', serif;
+  --elnascape-lines: #2b2418;
+}
+@media (prefers-color-scheme: dark) {
+  .styled {
+    --elnascape-ink: #f3ead6;
+    --elnascape-ink-3: #a89a7e;
+    --elnascape-surface: #1d1a14;
+    --elnascape-axis: #4d4536;
+    --elnascape-funnel: rgb(247 182 38 / 0.12);
+    --elnascape-lines: #f3ead6;
+  }
+}
+.styled .elnascape-label {
+  font-size: 12px;
+  font-style: italic;
+}
+.styled .elnascape-label--period {
+  font-style: normal;
+  font-weight: 700;
+}
+.styled .panel {
+  background: var(--elnascape-surface);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #0e1013;
+    --surface: #14171b;
+    --ink: #eef1f4;
+    --ink-2: #a7aeb7;
+    --ink-3: #7a828c;
+    --line: #262b32;
+    --axis: #474e57;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font: 15px/1.45 system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+main {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 1.5rem 1.25rem 4rem;
+}
+h1 {
+  font-size: 1.4rem;
+  margin: 0 0 0.25rem;
+}
+.lede {
+  color: var(--ink-2);
+  margin: 0 0 1rem;
+}
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: end;
+  margin-bottom: 0.75rem;
+}
+.bar label {
+  display: grid;
+  gap: 0.15rem;
+  font-size: 0.75rem;
+  color: var(--ink-3);
+}
+select,
+button {
+  font: inherit;
+  font-size: 0.9rem;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.3rem 0.5rem;
+}
+button:disabled {
+  opacity: 0.5;
+}
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 1rem 1.25rem 1.25rem;
+}
+.names {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: 0.85rem;
+}
+.name {
+  font-size: 1.25rem;
+  font-weight: 700;
+  margin: 0;
+}
+.read {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+  margin-top: 0.5rem;
+  min-height: 2.6em;
+}
+.swatch {
+  flex: none;
+  width: 0.9rem;
+  height: 0.9rem;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px var(--axis);
+  transform: translateY(0.1rem);
+}
+.rank {
+  font-weight: 700;
+}
+.what {
+  color: var(--ink-2);
+}
+.legend {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+  color: var(--ink-3);
+  margin-top: 0.5rem;
+}
+.ramp {
+  width: 12rem;
+  height: 0.7rem;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px var(--axis);
+}
+.gapkey {
+  display: inline-flex;
+  gap: 0.3rem;
+  align-items: center;
+}
+.gapkey i {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 2px;
+  background: var(--gap);
+  box-shadow: 0 0 0 1px var(--axis);
+}
+.gapkey[hidden] {
+  display: none;
+}
+h2 {
+  font-size: 1rem;
+  margin: 2rem 0 0.5rem;
+}
+.grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 0.6rem;
+}
+.tile {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.5rem;
+  cursor: pointer;
+  font-size: 0.75rem;
+  text-align: left;
+  width: 100%;
+}
+.tile[aria-current='true'] {
+  border-color: var(--ink-2);
+}
+.tile canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 5 / 4;
+  margin-bottom: 0.3rem;
+}
+.log {
+  font: 12px/1.4 ui-monospace, monospace;
+  color: var(--ink-3);
+  white-space: pre-wrap;
+  max-height: 8em;
+  overflow: auto;
+  margin-top: 0.75rem;
+}

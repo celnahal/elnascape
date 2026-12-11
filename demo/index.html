@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>elnascape: the demo</title>
+    <link rel="stylesheet" href="../src/style.css" />
+    <link rel="stylesheet" href="./demo.css" />
+  </head>
+  <body>
+    <main>
+      <h1>elnascape</h1>
+      <p class="lede">The component, driven by a small host. Data: each year's temperature and precipitation in the 48 contiguous states, nine regions and the whole, 1895 to 2025 (NOAA, nClimDiv; samples/README.md). <a href="./categories.html">Categories</a>: who leads every stretch.</p>
+      <div class="bar">
+        <label>Style <select id="style"><option value="">elnascape</option><option value="styled">a host's own</option></select></label>
+        <label>Measure <select id="measure"></select></label>
+        <label>Area <select id="area"></select></label>
+        <label>Compared with <select id="cmp"></select></label>
+        <label>Colours <select id="palette"></select></label>
+        <label>Shading <select id="scale"></select></label>
+        <label>Shape <select id="shape"></select></label>
+        <label>Lines <select id="lines"><option value="">none (the default)</option><option value="middle">at the middle</option><option value="quartiles">at the quartiles</option></select></label>
+        <label>Reader's depth <select id="reader"><option value="on">handle and labels</option><option value="">none (the default)</option></select></label>
+        <label>Longest stretch <select id="depth"></select></label>
+        <label>Under the cut <select id="below"><option value="">faint</option><option value="0">hidden</option></select></label>
+        <label>Their labels <select id="belowlabels"><option value="">the scape's own</option><option value="1">as above</option></select></label>
+        <label>Row labels <select id="rowmarks"><option value="">the scape's own</option><option value="5,18,25,35">5, 18, 25, 35</option></select></label>
+        <label>A new area <select id="arrive"><option value="">fades in (the default)</option><option value="at-once">at once</option></select></label>
+        <button id="all" type="button">Every year</button>
+        <button id="rename" type="button">Rename the area</button>
+      </div>
+      <div class="panel">
+        <p class="name" id="name"></p>
+        <p class="names" id="names"></p>
+        <div id="scape"></div>
+        <div class="read"><span class="swatch" id="swatch"></span><span><span class="rank" id="rank"></span> <span class="what" id="what"></span></span></div>
+        <div class="legend"><span id="low"></span><span class="ramp" id="ramp"></span><span id="high"></span><span class="gapkey" id="gapkey"><i></i>No place</span></div>
+        <div class="log" id="log" aria-hidden="true"></div>
+      </div>
+      <h2>Every area</h2>
+      <ul class="grid" id="grid"></ul>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

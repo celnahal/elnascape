@@ -1,0 +1,389 @@
+/*
+  elnascape: the timeline, the triangle and the tooltip.
+
+  Its own look is plain and follows the page it is on: its ink is the text's colour (currentColor),
+  its surface the page's background (Canvas), its greys mixes of the two. A host gives it a look of
+  its own with these custom properties, set anywhere above the scape, and with ordinary CSS rules on
+  the classes below (the canvases read them: --elnascape-* and the .elnascape-label-- rules).
+
+    --elnascape-ink          rings, guides, the band and handles, the tags
+    --elnascape-ink-3        labels (unless a .elnascape-label-- rule says otherwise), the ghost handle
+    --elnascape-surface      the page behind: halos, shades, the tooltip's ground; also decides
+                             whether the palette's light or dark colours are drawn (theme 'auto')
+    --elnascape-axis         ticks, the funnel's sides, the rows' marks
+    --elnascape-edge         the line around the triangle (default: the axis)
+    --elnascape-funnel       the funnel's fill
+    --elnascape-mark-fill    a marked period's dot (default: the surface)
+    --elnascape-mark-stroke  its ring (default: the ink)
+    --elnascape-below-depth  how strongly the rows under a cut are drawn (setDepth): 0 to 1, 0 for not
+                             at all (default 0.12)
+    --elnascape-below-depth-labels  how strongly the rows' labels under a cut are drawn: 0 to 1, 1 as
+                             those above (and clickable, clickRows, even with the rows gone), 0 for
+                             not at all (default auto: half, where the rows there are drawn at all)
+    --elnascape-lines        the look's lines between stretches that differ (look.lines; default: the
+                             surface, as seams)
+    --elnascape-lines-width  their width, in CSS pixels (default 1px; 0 for none)
+    --elnascape-font         the font of everything (default: inherited)
+
+  The canvas's words are styled by these rules (font and colour):
+    .elnascape-label--period  the periods over the triangle
+    .elnascape-label--row     the rows' lengths down its left
+    .elnascape-label--tick    the labels under the timeline
+  After changing any of it, call refreshTheme().
+
+  In forced colours (Windows' high contrast, a browser told to use the reader's colours), these
+  colours give way to the reader's system colours, as the page's own do: see the end of this file.
+
+  Before the script: a host that writes the two boxes into its markup with the classes the scape will
+  give them has the page in its final shape before the scape is made, and nothing moves as it comes in:
+
+    <div class="elnascape elnascape-timeline"></div>   (with ticks: false, add is-tickless)
+    <div class="elnascape elnascape-stage"></div>
+
+  The timeline has its height from its rules below; the stage, until the scape takes it (is-mounted),
+  the room in --elnascape-room (below).
+*/
+
+.elnascape {
+  --_ink: var(--elnascape-ink, currentColor);
+  --_ink-3: var(--elnascape-ink-3, color-mix(in srgb, currentColor 58%, Canvas));
+  --_surface: var(--elnascape-surface, Canvas);
+  --_axis: var(--elnascape-axis, color-mix(in srgb, currentColor 26%, Canvas));
+  --_edge: var(--elnascape-edge, var(--_axis));
+  --_funnel: var(--elnascape-funnel, color-mix(in srgb, currentColor 6%, transparent));
+  --_mark-fill: var(--elnascape-mark-fill, var(--_surface));
+  --_mark-stroke: var(--elnascape-mark-stroke, var(--_ink));
+  --_below-depth: var(--elnascape-below-depth, 0.12);
+  --_below-depth-labels: var(--elnascape-below-depth-labels, auto);
+  --_lines: var(--elnascape-lines, var(--_surface));
+  --_lines-width: var(--elnascape-lines-width, 1px);
+  font-family: var(--elnascape-font, inherit);
+}
+
+/* the canvas's words: hidden stand-ins, read for their font and colour */
+.elnascape-label {
+  font-size: 0.6875rem;
+  font-weight: 400;
+  color: var(--_ink-3);
+}
+.elnascape-label--period {
+  font-weight: 600;
+}
+
+/* The timeline: the series' periods, one cell each, and the stretch chosen on it. */
+.elnascape-timeline {
+  position: relative;
+  height: 4.4rem;
+  margin-top: 0.4rem;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: crosshair;
+}
+.elnascape-strip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 1.55rem;
+  width: 100%;
+  height: 2.85rem;
+}
+/* without the labels under the band (ticks: false), the timeline is shorter */
+.elnascape-timeline.is-tickless {
+  height: 3.3rem;
+}
+.elnascape-timeline.is-tickless .elnascape-strip {
+  height: 1.75rem;
+}
+.elnascape-dim {
+  position: absolute;
+  top: 1.55rem;
+  height: 1.25rem;
+  background: color-mix(in srgb, var(--_surface) 72%, transparent);
+  pointer-events: none;
+}
+.elnascape-dim--a {
+  left: 0;
+}
+.elnascape-dim--b {
+  right: 0;
+}
+.elnascape-band {
+  position: absolute;
+  top: calc(1.55rem - 4px);
+  height: calc(1.25rem + 8px);
+  border: 2px solid var(--_ink);
+  border-radius: 6px;
+  box-sizing: border-box;
+  cursor: grab;
+}
+.elnascape-band:active {
+  cursor: grabbing;
+}
+.elnascape-timeline.is-whole .elnascape-band {
+  cursor: crosshair;
+}
+.elnascape-handle {
+  position: absolute;
+  top: calc(1.55rem - 7px);
+  width: 14px;
+  height: calc(1.25rem + 14px);
+  margin-left: -7px;
+  padding: 0;
+  border: 2px solid var(--_surface);
+  border-radius: 5px;
+  box-sizing: border-box;
+  background: var(--_ink);
+  color: inherit; /* (a button's own colour would stand in for currentColor) */
+  cursor: ew-resize;
+  touch-action: none;
+}
+.elnascape-handle::after {
+  content: '';
+  position: absolute;
+  inset: 30% 4px;
+  border-left: 1px solid var(--_surface);
+  border-right: 1px solid var(--_surface);
+}
+/* a bigger target for fingers, the same size to the eye */
+.elnascape-handle::before {
+  content: '';
+  position: absolute;
+  inset: -10px -12px;
+}
+.elnascape-tag {
+  position: absolute;
+  top: 0;
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: inherit; /* the page's (not a p's own, should a host style those) */
+  color: var(--_ink);
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+/* the periods of the stretch pointed at */
+.elnascape-mark {
+  position: absolute;
+  top: calc(1.55rem + 1.25rem + 2px);
+  height: 3px;
+  border-radius: 2px;
+  background: var(--_ink);
+  pointer-events: none;
+}
+/* pointing at the timeline: a ghost of the handle a click would move, where it would go */
+.elnascape-ghost {
+  position: absolute;
+  top: calc(1.55rem - 7px);
+  width: 14px;
+  height: calc(1.25rem + 14px);
+  margin-left: -7px;
+  border: 2px solid var(--_ink-3);
+  border-radius: 5px;
+  box-sizing: border-box;
+  background: color-mix(in srgb, var(--_surface) 55%, transparent);
+  pointer-events: none;
+}
+.elnascape-mark[hidden],
+.elnascape-ghost[hidden],
+.elnascape-tag[hidden] {
+  display: none;
+}
+.elnascape-tag--ghost {
+  color: var(--_ink-3);
+}
+
+/* The triangle */
+.elnascape-stage {
+  position: relative;
+}
+/*
+  Until the scape takes the box (a host wrote it in its markup), the room it will take:
+  --elnascape-room, a length or a percentage of the box's width. Default: a triangle as wide as the
+  box at the aspect option's default (0.8, so 80%), the band above it (the funnel and the period
+  labels, 50px) and the room below (6px). A host whose options size it otherwise (aspect, maxHeight,
+  inset, the timeline elsewhere: no funnel, 20px above) says so: calc(26px + 100%) for square cells
+  without the funnel, say.
+*/
+.elnascape-stage:not(.is-mounted)::before {
+  content: '';
+  display: block;
+  padding-top: var(--elnascape-room, calc(56px + 80%));
+}
+.elnascape-triangle,
+.elnascape-overlay {
+  display: block;
+  width: 100%;
+}
+.elnascape-triangle {
+  touch-action: pan-y;
+  border-radius: 4px;
+  /* a finger held still points and slides: no menu, no selection */
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.elnascape-triangle:focus-visible {
+  outline-offset: 4px;
+}
+.elnascape-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+/*
+  The depth's handle: on the triangle's right side, where its rows are cut (setDepth; at the foot where
+  they are not), dragged up and down. Its value beside it where the rows are cut, and while it is
+  pointed at, held or focused.
+*/
+.elnascape-depth {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  width: 28px;
+  height: 14px;
+  margin-top: -7px;
+  padding: 0;
+  border: 2px solid var(--_surface);
+  border-radius: 5px;
+  box-sizing: border-box;
+  background: var(--_ink-3);
+  color: inherit;
+  cursor: ns-resize;
+  touch-action: none;
+}
+.elnascape-depth.is-cut {
+  background: var(--_ink);
+}
+.elnascape-depth::after {
+  content: '';
+  position: absolute;
+  inset: 3px 8px;
+  border-top: 1px solid var(--_surface);
+  border-bottom: 1px solid var(--_surface);
+}
+/* a bigger target for fingers, the same size to the eye */
+.elnascape-depth::before {
+  content: '';
+  position: absolute;
+  inset: -12px -8px;
+}
+.elnascape-depth-tag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  margin: 0;
+  padding: 0 0.25rem;
+  border-radius: 4px;
+  background: var(--_surface);
+  font-size: 0.8rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: inherit;
+  color: var(--_ink);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.elnascape-depth:is(.is-cut, :hover, :focus-visible, .is-dragging) + .elnascape-depth-tag {
+  opacity: 1;
+}
+.elnascape-depth[hidden],
+.elnascape-depth-tag[hidden] {
+  display: none;
+}
+
+/* A stretch pointed at by the mouse, which a click opens (on the triangle, or just outside it, where
+   its edges reach) */
+.elnascape-stage.is-pointing .elnascape-triangle {
+  cursor: zoom-in;
+}
+/* A row's label, which a click cuts the rows at (clickRows) */
+.elnascape-stage.is-row .elnascape-triangle {
+  cursor: pointer;
+}
+
+/* The scape's own tooltip (only when the host gives it words: the `tip` option). It is an
+   .elnascape too, at the end of the page, so it takes the same custom properties. */
+.elnascape-tip {
+  position: fixed;
+  z-index: 50;
+  max-width: 22rem;
+  padding: 0.4rem 0.6rem;
+  border-radius: 6px;
+  background: var(--_surface);
+  color: var(--_ink);
+  box-shadow:
+    0 0 0 1px var(--_axis),
+    0 8px 24px -8px rgb(0 0 0 / 0.35);
+  font-size: 0.8rem;
+  line-height: 1.35;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.elnascape-tip[data-on] {
+  opacity: 1;
+}
+.elnascape-tip strong {
+  display: block;
+}
+.elnascape-tip__line {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 650;
+}
+.elnascape-tip__dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--_mark-fill);
+  box-shadow: 0 0 0 1.5px var(--_mark-stroke);
+}
+
+/*
+  Forced colours (Windows' high contrast; a browser told to use the reader's colours). The browser
+  repaints a page's own colours in the reader's system colours, but not what a canvas draws: so the
+  scape's frame takes them here, whatever the --elnascape-* colours say, as the rest of the page does.
+  Its ink, labels, axis, line and marks are the text's colour (CanvasText), its surface the
+  background's (Canvas), its lesser ink the system's grey text (GrayText, as the ghost handle and the
+  depth's handle when nothing is cut); the funnel is only its sides. The cells keep their palette:
+  they are the data, as a legend's swatches keep theirs. The lines between them (look.lines) are
+  seams of the background (Canvas). The parts drawn as a fill (the shades, the
+  handles, the mark under the timeline, the tooltip's dot) keep it, in those system colours
+  (forced-color-adjust: none), rather than losing it to the page's background.
+*/
+@media (forced-colors: active) {
+  .elnascape {
+    --_ink: CanvasText;
+    --_ink-3: GrayText;
+    --_surface: Canvas;
+    --_axis: CanvasText;
+    --_edge: CanvasText;
+    --_funnel: transparent;
+    --_mark-fill: Canvas;
+    --_mark-stroke: CanvasText;
+    --_lines: Canvas;
+  }
+  .elnascape-label {
+    color: CanvasText;
+  }
+  .elnascape-dim,
+  .elnascape-handle,
+  .elnascape-mark,
+  .elnascape-ghost,
+  .elnascape-depth,
+  .elnascape-tip__dot {
+    forced-color-adjust: none;
+  }
+  /* (a box shadow is dropped in forced colours: the tooltip's line is a border there) */
+  .elnascape-tip {
+    border: 1px solid CanvasText;
+  }
+}

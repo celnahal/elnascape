@@ -1,0 +1,124 @@
+# Release: the owner's button for a new version (PUBLISHING.md). Run it from the Actions tab (Release,
+# "Run workflow"), GitHub's phone app, or `gh workflow run release.yml`. It checks that main's last
+# commit passed Checks, reads the version from its package.json, refuses a tag that exists and a
+# version not newer than the last release, then makes the release vX.Y.Z of that commit, with notes
+# GitHub writes from the pull requests merged since the last, and starts Publish on its tag.
+#
+# It starts Publish itself because a release made with a workflow's own token starts no other workflow.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: Words for the release notes, above the pull requests (optional)
+        type: string
+        default: ''
+      dry_run:
+        description: Say what would be released and the tag, and make nothing
+        type: boolean
+        default: false
+
+permissions:
+  contents: write # the release and its tag
+  actions: write # Publish, started on the tag
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      NOTES: ${{ inputs.notes }}
+    steps:
+      - name: Main's last commit, and its checks
+        id: main
+        run: |
+          set -euo pipefail
+          sha=$(gh api "repos/$GH_REPO/commits/main" --jq .sha)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          run=$(gh run list --workflow checks.yml --branch main --commit "$sha" --limit 1 --json status,conclusion --jq '.[0]')
+          [ -n "$run" ] || { echo "::error::No Checks run on main's last commit ${sha:0:7}"; exit 1; }
+          if [ "$(jq -r .status <<<"$run")" != completed ]; then
+            echo "::error::Checks on main's last commit ${sha:0:7} are still running. Run Release again once they pass."
+            exit 1
+          fi
+          conclusion=$(jq -r .conclusion <<<"$run")
+          [ "$conclusion" = success ] || { echo "::error::Checks on main's last commit ${sha:0:7}: $conclusion. Nothing released."; exit 1; }
+          echo "Checks on ${sha:0:7}: passed"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.main.outputs.sha }}
+          persist-credentials: false
+
+      - name: The version, and the tag
+        id: tag
+        env:
+          SHA: ${{ steps.main.outputs.sha }}
+        run: |
+          set -euo pipefail
+          version=$(jq -r .version package.json)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::package.json's version, $version, is not X.Y.Z"; exit 1; }
+          tag="v$version"
+          if [ -n "$(gh api "repos/$GH_REPO/git/matching-refs/tags/$tag" --jq ".[] | select(.ref == \"refs/tags/$tag\") | .ref")" ]; then
+            echo "::error::The tag $tag exists. Raise the version in package.json (in a pull request) first."
+            exit 1
+          fi
+          last=$(gh release list --exclude-drafts --exclude-pre-releases --limit 100 --json tagName --jq '.[].tagName' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)
+          if [ -n "$last" ]; then
+            newest=$(printf '%s\n%s\n' "$last" "$tag" | sort -V | tail -1)
+            if [ "$newest" != "$tag" ] || [ "$last" = "$tag" ]; then
+              echo "::error::$tag is not newer than the last release, $last."
+              exit 1
+            fi
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          {
+            echo "## What would be released"
+            echo
+            echo "**$tag**, main at \`${SHA:0:7}\`. The last release: ${last:-none}."
+            if [ -n "$last" ]; then
+              echo
+              gh api "repos/$GH_REPO/compare/$last...$SHA" --jq '.commits[] | "- " + (.commit.message | split("\n")[0])'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: The release
+        if: inputs.dry_run != true
+        env:
+          SHA: ${{ steps.main.outputs.sha }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ -n "$NOTES" ]; then
+            gh release create "$TAG" --target "$SHA" --title "$TAG" --generate-notes --notes "$NOTES"
+          else
+            gh release create "$TAG" --target "$SHA" --title "$TAG" --generate-notes
+          fi
+          printf '\nhttps://github.com/%s/releases/tag/%s\n' "$GH_REPO" "$TAG" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish, started on the tag
+        if: inputs.dry_run != true
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh workflow run publish.yml --ref "$TAG"
+          for _ in 1 2 3 4 5 6 7 8 9 10; do
+            sleep 3
+            url=$(gh run list --workflow publish.yml --event workflow_dispatch --branch "$TAG" --limit 1 --json url --jq '.[0].url // empty')
+            [ -n "$url" ] && break
+          done
+          printf '\nPublish: %s\n' "${url:-see the Publish workflow}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Dry run
+        if: inputs.dry_run == true
+        run: |
+          printf '\n_Dry run: nothing was released or published._\n' >> "$GITHUB_STEP_SUMMARY"

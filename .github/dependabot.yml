@@ -1,0 +1,12 @@
+# Dependabot keeps the workflows' actions current: each is pinned to a full commit (GitHub's advice),
+# and a weekly pull request moves the pins together. npm is left out: the package has no runtime
+# dependencies, and its few tools for development are moved by hand, in pull requests of their own.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']

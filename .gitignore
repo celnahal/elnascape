@@ -1,0 +1,10 @@
+node_modules/
+dist/
+*.tgz
+
+# What the checks write (checks/old-new.js and checks/frames.js compare against an old copy here)
+checks/out/
+
+# Claude Code's worktrees and local settings
+.claude/worktrees/
+.claude/settings.local.json

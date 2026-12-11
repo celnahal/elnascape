@@ -1,0 +1,557 @@
+# elnascape
+
+Scape plots for series: every stretch of a series' consecutive periods drawn as one cell of a
+triangle. The top row is the single periods. Each row down is a stretch one period longer. The point
+at the bottom is the whole series. Each cell is coloured by its *place*, a number from 0 (last) to 1
+(first), on a two-sided palette. In a series of the other kind it is coloured by its *category* (who
+led the stretch, say), each category in a colour of its own (below, "Categories"). Lines between
+stretches that differ are a setting of the look.
+
+## An example
+
+A series of yearly values, each stretch of years placed against every other stretch as long:
+
+```ts
+import { createScape } from '@elnahal/elnascape';
+import '@elnahal/elnascape/style.css';
+
+// Contiguous US mean temperature (°F), 2016 to 2025 (NOAA, nClimDiv)
+const first = 2016;
+const values = [54.9, 54.54, 53.51, 52.66, 54.36, 54.5, 53.38, 54.36, 55.48, 54.62];
+
+/** The mean of the stretch of k + 1 years from year first + i. */
+const mean = (i: number, k: number) => values.slice(i, i + k + 1).reduce((a, b) => a + b) / (k + 1);
+
+const series = {
+  first,
+  last: first + values.length - 1,
+  name: 'Contiguous US temperature',
+  // the share of stretches as long with a lower mean: 0 the coldest, 1 the warmest
+  place(i: number, k: number) {
+    const others = Array.from({ length: values.length - k }, (_, j) => mean(j, k));
+    const x = mean(i, k);
+    return others.length > 1 ? others.filter((o) => o < x).length / (others.length - 1) : 0.5;
+  },
+};
+
+const scape = createScape(document.getElementById('scape')!, series, {
+  labels: { row: (n) => `${n} years` },
+});
+scape.on('point', ({ cell }) => console.log(cell)); // { a: 2019, b: 2021 }: the stretch pointed at
+```
+
+The same series as a picture at build time, in Node:
+
+```ts
+import { renderSvg } from '@elnahal/elnascape/svg';
+writeFileSync('temperature.svg', renderSvg(series, { title: 'Contiguous US temperature' }));
+```
+
+## What it is
+
+It comes in three parts, all framework-free:
+
+- **The live scape** (`createScape`): a timeline of the series above its triangle. Drag the
+  timeline's handles (or its band) to choose a run of periods and the triangle zooms so that the
+  stretches inside fill it, joined to the timeline by a funnel. Click a cell to open its stretch.
+  The triangle's edges hold the pointer, so a hand can run along the top or up a side without
+  falling off, however small the cells (below, "Pointing"). Arrow keys, Enter and Escape work on the
+  triangle, and arrows, Page Up/Down, Home and End on the handles. A handle on the triangle's right
+  side cuts its rows at a depth: drag it up, and only the stretches up to that many periods stay
+  (below, "The depth"). Every change animates unless the reader prefers reduced motion, or the
+  host asks for it at once.
+- **Thumbnails** (`createThumbnails`, `drawScape`): small scapes in canvases, drawn lazily as they
+  come near the screen.
+- **A static SVG** (`renderSvg`, from `@elnahal/elnascape/svg`): the same picture at build time, in
+  Node, with no DOM.
+
+The component knows nothing about what the periods or places mean. All the words around it
+(pickers, legends, what a stretch means, the page's address) belong to the host, which drives the
+scape through its methods and listens to its events.
+
+The idea comes from the scape plots of music analysis (Müller and Jiang, *A scape plot
+representation for visualizing repetitive structures of music recordings*, ISMIR 2012). This code
+was first written as the Seasonscape of [sports.elnahal.com](https://sports.elnahal.com/seasonscape/).
+
+## Install
+
+The package is private on npm. Installing it needs a granular access token with read-only access to
+it, kept out of the project. In the project that uses it, `.npmrc`:
+
+```
+@elnahal:registry=https://registry.npmjs.org/
+//registry.npmjs.org/:_authToken=${NPM_TOKEN}
+```
+
+with `NPM_TOKEN` set in the environment (or the token line in your own `~/.npmrc` instead), then:
+
+```bash
+npm install @elnahal/elnascape
+```
+
+In CI, the same token as a secret, given to `npm ci` as `NPM_TOKEN`.
+
+## Use
+
+```ts
+import { createScape, createThumbnails } from '@elnahal/elnascape';
+import '@elnahal/elnascape/style.css';
+
+const series = {
+  first: 1895, // periods are numbered as you like, consecutively: years, games, bars
+  last: 2025,
+  place: (i, k) => myPlace(1895 + i, k), // the stretch of k + 1 periods from period first + i: 0..1, or null
+  marks: [{ period: 2024, strong: true }, 1917], // periods marked with a dot (a record, say)
+  name: 'Contiguous US temperature',
+};
+
+const scape = createScape(document.getElementById('scape'), series, {
+  labels: { period: (y) => String(y), row: (n) => `${n} years` },
+});
+scape.on('settle', ({ a, b, cause, step }) => updateAddress(a, b, step));
+scape.on('point', ({ cell }) => writePlace(cell ?? scape.selection));
+```
+
+### The series
+
+| Field | |
+|---|---|
+| `first`, `last` | The first and last period, inclusive. |
+| `place(i, k)` | The place of the stretch of `k + 1` periods from period `first + i`: 0 (last) to 1 (first), or `null` for a stretch with no place (drawn in the palette's `gap` colour). Asked once per cell, then cached for that series object until `placesChanged()`. |
+| `marks?` | Periods marked with a dot, as numbers or `{ period, strong? }`. |
+| `name?` | For the triangle's accessible name. |
+
+How a place is worked out is up to the host: a rank among peers (`standing(rank, of)` turns one into
+a place), a percentile among every stretch as long, or any statistic. To switch between ways of
+working it out, read the current way inside `place` and call `placesChanged()`. The scape crossfades
+to the new colours.
+
+### Categories
+
+A `CategorySeries` has a category for each stretch instead of a place: which of the
+host's kinds led it, which key it was in, which origin was largest. Each category has a colour of
+its own, and the scape, thumbnails and SVG draw it like any series: the same timeline, zoom,
+pointing, keys and depth.
+
+```ts
+const kinds = ['Amber', 'Basalt', 'Cobalt'];
+const series: CategorySeries = {
+  first: 1926,
+  last: 2005,
+  category: (i, k) => leaderOf(i, k), // an index into the look's category colours, or null
+  strength: (i, k) => leadOf(i, k) / 0.05, // optional: 1 (or more) full colour, toward 0 paler
+  name: 'Who led',
+};
+const scape = createScape(el, series, { look: { ...DEFAULT_LOOK, lines: true } });
+scape.on('point', ({ cell }) => writeLeader(cell)); // the words are the host's: name the category
+```
+
+| Field | |
+|---|---|
+| `category(i, k)` | The category of the stretch of `k + 1` periods from period `first + i`: 0 for the look's first colour, 1 for its second, and so on. One past its colours, or more, is drawn as *any other* (the palette's `other` grey), so colours never repeat by accident. `null` for none (the gap colour). Asked once per cell and cached, as `place` is. |
+| `strength?(i, k)` | How far ahead the stretch's category is: 1 (or left out, or `null`) its full colour, toward 0 paler, to the palette's `ground` at 0, the grey that means "neither" in the package's own two-sided palette. A winner picture hides how close a lead was; this shows it. How far is "far" is the host's choice. |
+| `first`, `last`, `marks?`, `name?` | As for a `Series`. |
+
+To let a reader switch between full and paler colours, read the host's own flag inside `strength` and
+call `placesChanged()`: the scape crossfades. Who gets a colour of their own, who goes to any
+other, and what a tie is, are the host's to decide.
+
+The colours are the look's `categories`, `'eight'` by default: the eight of the dataviz skill's
+validated categorical palette, in its order, for a light page and a dark one. In a scape **any two
+categories can touch**, so every pair has to be told apart, not only neighbours in a list: the
+first three (blue, orange, aqua) are, by every reader on either page, including readers with
+protanopia or deuteranopia; no four of the eight are. With more than three, draw the lines between
+them (`look.lines`), name the category in your tooltip or readout, and fold the rare ones into any
+other; past about eight, colours stop being told apart at all. A palette of the host's own is a
+`CategoryPalette`: `{ light: { colors, other, ground }, dark: { ... }, gap }`, at most 14 colours.
+
+For a legend, `categoryColors(look, theme, strength = 1)` gives `{ colors, other, gap }` as hex, at a
+strength (several strengths make a paler-to-full key). `scape.colorOf(cell)` gives a stretch's own.
+
+The kinds are told apart by `isCategorical(series)`. `Series` itself is unchanged (a place
+series); the scape, thumbnails and SVG take `AnySeries`, either kind.
+
+### Lines
+
+`look.lines` draws lines along the cells' edges between stretches that differ:
+
+- `true`: of a category series, where the category changes; of a place series, where the place
+  crosses the middle (0.5: its two sides, which are two categories of a kind).
+- a list of places (`[0.25, 0.5, 0.75]`): of a place series, where the place crosses any of them.
+
+A stretch with none differs from every other; there is no line along the triangle's own edge. The
+lines follow the cells exactly: steps where the cells are large, smooth to the eye where they are
+small (where the cells are drawn by the pixel, found between neighbouring pixels: below, "Long
+series"), and never a stretch that isn't there. They come and go with their rows (filling in, under a
+cut) and glide with the camera. Their colour and width are CSS (`--elnascape-lines`, the surface by
+default, as seams; `--elnascape-lines-width`, `1px`). Pale cells meet in pale seams: with
+`strength`, lines in the ink read better (`--elnascape-lines: currentColor`, or a mix of it).
+
+A series with a new name (renamed by its host, say, with the same places and periods) goes in with
+`setSeries(renamed, { a, b, animate: false })`: the triangle's accessible name becomes the new
+one, and nothing on screen moves. Without `animate: false` the scape fades the series out and in
+again, though the picture is the same. At once is what `setSeries` does when motion is reduced:
+the periods `a` to `b` shown, a fade still under way ended, the keyboard's cursor gone, a mouse
+resting on the triangle pointing into the new series, and `settle` (cause `series`).
+
+### `createScape(target, series, options)`
+
+`target` is one element, in which the timeline and the triangle are made one above the other, or
+`{ timeline, triangle }`, two elements the host places apart. The scape adds its own children and
+classes to them, and any children the host put there stay, after the scape's.
+
+| Option | Default | |
+|---|---|---|
+| `look` | `DEFAULT_LOOK` | `{ palette, scale, shape, categories?, lines? }`: `'orange-grey-blue'` (the default) `\| 'red-white-blue' \| 'red-black-blue' \| 'black-white-gold'` (or a `Palette` of your own), `'linear' \| 'eleven'`, `'diamonds' \| 'bricks'`; a category series' colours, `'eight'` (the default) or a `CategoryPalette` of your own; lines between stretches that differ, `true` or a list of places (above, "Lines"). |
+| `theme` | `'auto'` | `'light' \| 'dark'`, the palette's colours to draw. `'auto'`: by the page behind the scape (`--elnascape-surface`). |
+| `aspect` | `ASPECT` (0.8) | The triangle's height over its width. |
+| `motion` | `MOTION` | `{ move, swap, recolor, fill, drop }`: how long the glide, a new series' fade, a crossfade and the first fill take (ms; 0 for none), and how far a new series settles (px). |
+| `reducedMotion` | the system's | `boolean`, or a function asked at each move. |
+| `funnel` | `'auto'` | The funnel between the timeline and the triangle: by default only where the timeline sits right above the triangle. |
+| `ticks` | `true` | Labels under the timeline. |
+| `fillIn` | `true` | Fill in from the top row down the first time 35% of the triangle is in view. |
+| `reach` | `REACH` (40) | How far outside the triangle (CSS pixels) the pointer still points at its edge. 0 for only inside. |
+| `hold` | `HOLD` (3) | How far past its border (CSS pixels, at most nearly half a cell) the pointer goes before the stretch pointed at lets go. 0 for none. |
+| `maxHeight` | none | The triangle's greatest height in CSS pixels. Otherwise it is as wide as its box. |
+| `align`, `inset` | `'center'`, `0` | Centre the triangle, or put it at the start, keeping `inset` pixels free for the rows' labels. |
+| `labels` | | `period(p, room?)`, `periodSpacing?(room)`, `tick(p)`, `row(length, whole, shown)`, `first`, `last`, `depth`, `name(series)`, `kind`. Every word the scape draws or gives a screen reader. |
+| `tip` | none | `createTip((cell, via, hint) => ({ title, text?, lines? }))`: the package's own tooltip, with your words for a stretch (`null` for none). The scape destroys it with itself. Without it, place your own from the `tip`/`tiphide` events. `createTip` is its own module, so a host that leaves it out doesn't bundle it. |
+| `depthHandle` | `false` | The depth's handle on the triangle's right side, for the reader (below, "The depth"). Without it a host can still cut the rows with `setDepth`, from a control of its own. |
+| `rows` | the scape's own | Which rows are labelled down the triangle's left, by length: a list (`[5, 18, 25, 35]`), or `(shown, depth) => list`, asked at each draw. Exactly those, where they fit (below, "The depth"). |
+| `clickRows` | `false` | A click or tap on a row's label cuts the rows there; on the last row shown's, every row again. |
+| `pixelCells` | `PIXEL_CELLS` | Cells narrower than this many CSS pixels are drawn pixel by pixel (below, "Long series"): one width for either shape, or `{ diamonds, bricks }`. By default diamonds under 2, bricks under 4. `0` for shapes always. |
+
+Methods: `setSeries(series, { a?, b?, animate? })` (fades the new series in where the last one was;
+with `animate: false`, draws it there at once),
+`show(a, b, { animate? })`, `showAll()`, `setDepth(periods | null, { animate? })`, `setLook(look)`,
+`placesChanged()`, `setOptions(partial)` (it does only what the options that changed need: options
+the same as before cost nothing), `layout()`, `refreshTheme()`, `measure()`, `colorOf(cell)`,
+`hasGaps()`, `isOwnClick(event)`, `on(type, f)` (returns an unsubscribe function), `destroy()`.
+Read-only: `series`, `selection`, `depth`, `pointed`, `busy`, `look`, and the elements `timeline`,
+`stage`, `triangle`.
+
+Events:
+
+| Event | When |
+|---|---|
+| `settle { a, b, cause, step }` | The periods shown came to rest. `cause`: `api`, `series`, `drag`, `click`, `open`, `whole`, `key`. `step` is true for the reader's own moves, which a host may make a step in the browser's history. |
+| `select { a, b }` | The periods chosen changed, settled or not (a drag in progress). |
+| `point { cell, via }` | What is pointed at changed: the cell under the pointer, else the keyboard's cursor, else a first tap, else a period on the timeline. `null` when nothing is. |
+| `cursor { cell }` | The keyboard's cursor moved (for a screen-reader announcement). |
+| `tip { cell, via, x, y, gap, around?, hint? }` / `tiphide { delay }` | Where a tooltip belongs: `gap` pixels off the pointer, or for a finger over `around` (the box under it). `hint: 'tap'`: a first tap, which a second opens. |
+| `depth { depth, cause, step, done }` | The depth changed (`null`: every row). `done` is false while the reader drags its handle and true when it comes to rest, after its keys and after `setDepth`; `cause` `drag`, `key` or `api`; `step` true at the end of a drag that moved it. |
+
+`via` in `point` and `tip`: `pointer` (a mouse), `keyboard`, `tap` (a first tap), `hold` (a finger
+held and sliding) or `timeline`.
+
+### Pointing
+
+A stretch's cell can be a few pixels wide (125 periods in 620 pixels are 5 pixels each), too small to
+stay on by hand. So the triangle's edges reach past it: within `reach` pixels outside, the pointer
+points at the nearest stretch on the edge. Over the top, it is the single period under the pointer;
+beside a side, the stretch on that side at the pointer's height (from the first period on the left,
+to the last on the right); under the foot, the periods shown. Along an edge only one direction
+matters, so a hand runs along it from outside and stays on it: along the top for each period in
+turn, or from the foot up a side. And the stretch pointed at holds the pointer until it is `hold`
+pixels past its border, so that a hand's tremor doesn't flick between two.
+
+A mouse points from anywhere on the page within the reach (the triangle's top corners and its foot
+touch its canvas's sides), but not from the timeline, which points for itself, nor from another
+scape. A click opens what is pointed at where the click is on the scape's canvas (`isOwnClick` is
+true there); the stage has `is-pointing` while the mouse points at a stretch a click would open, and
+the cursor is then `zoom-in`.
+
+On touch, a first tap points at a stretch and a second on it opens it. A finger held still (350 ms)
+points too, and then slides, with the same edges: the tip goes over the finger (`around`) and the
+page doesn't scroll until it is lifted. Lifting leaves the last stretch as a first tap.
+
+Escape on the triangle shows the whole series. When the whole series is already shown, the scape
+leaves the key alone (it doesn't call `preventDefault`), so a host can use it to close a full-window
+view.
+
+### The depth
+
+The triangle's rows can be cut: `setDepth(20)` keeps the stretches of up to 20 periods (the top 20
+rows, a band as wide as the triangle) and leaves out the longer ones, as a reader whose memory is 20
+periods long would see the series. The periods shown stay as they were; the depth is a second
+choice, down the triangle, beside the timeline's choice along it.
+
+- **Where the rows are cut**, diamonds end in a zigzag, the lower sides of the last row's diamonds
+  (each one a whole stretch of that length); bricks along the last row's foot. The rows under the cut
+  stay where they were, faint, so that nothing on the page moves, and they can't be pointed at,
+  opened or stepped to. Just under the cut (within `reach`), the pointer points at the last row's
+  stretch over it, as under the foot.
+- **Faint, or gone**: `--elnascape-below-depth` says how strongly the rows under the cut are drawn,
+  from 0 to 1 (default 0.12). `0` leaves them out, with their line and (unless told otherwise, below)
+  their labels: the space stays empty.
+- **Their labels, as strong as a host says**: `--elnascape-below-depth-labels`, from 0 to 1, says how
+  strongly the rows' labels under the cut are drawn, apart from the rows. `1` draws them as the ones
+  above, and with `clickRows` they stay clickable even where the rows under the cut are gone
+  (`--elnascape-below-depth: 0`): the bottom of the triangle hidden, its lengths still down the left
+  to cut at. `0` leaves them out. Left as it is (`auto`), half strength where the rows there are drawn
+  at all, none where they aren't. While the cut glides, a label goes from one strength to the other
+  as its row does.
+- **The depth is in periods, not rows of the screen.** It stays as the timeline zooms and as the
+  series changes; where fewer periods are shown than the depth, every row is. `depth` reads it
+  (`null` for every row).
+- **The reader's own handle** (`depthHandle: true`; off by default) sits on the triangle's right side where the
+  rows are cut, at the foot where they aren't. Dragged up and down it cuts a row at a time; dragged to
+  the foot, it cuts none. Keys: up or left a row fewer, down or right a row more, Page Up and Down ten,
+  Home one period, End every row. Its value (`labels.row`) shows beside it when the rows are cut and
+  while it is held; its accessible name is `labels.depth`.
+- **The rows' labels** ("20 periods" down the left side) cut the rows too: a click (or a tap) on one
+  cuts them there, and on the last row shown's gives every row back (`clickRows: true`; off by default). Under
+  the cut they are drawn at half strength, where the rows there are drawn at all, unless
+  `--elnascape-below-depth-labels` says otherwise; a label not drawn can't be clicked. The stage has
+  `is-row` while the mouse is on one, and the cursor is then `pointer`.
+- **Which rows are labelled is the host's** (`rows`): `[5, 18, 25, 35]`, say, and only those, where
+  they fit (a label within 15 pixels of the one above it, or with no room beside the triangle, is left
+  out: `inset` makes room). Or a function of the periods shown and the depth, to add the cut's own
+  row, say. Left out, the scape's own: 1, 5, 10, 20, 25, 50, 75, 100 ... periods, the last row shown
+  and the bottom row. The words are `labels.row`'s either way.
+- **A host's own control** calls `setDepth` and listens for `depth`: a picker of round numbers
+  (10, 20, 30 periods), say, kept in step with the handle. The demo has one, and a choice of faint
+  or hidden rows under the cut, of their labels as the scape's own or as those above, and of its own
+  row labels.
+
+### Sizing
+
+The triangle is as wide as its box (or `maxHeight / aspect`), and the scape sets its box's height:
+`measure()` returns the band above the triangle (`top`: the funnel and labels), the room below it,
+the aspect and the size it took. A host that fits the scape to a window works from those (and
+the exported `ASPECT`, `FUNNEL`, `LABELS`, `BOTTOM`, `ROW_ROOM`), then sets `maxHeight`.
+
+#### Before the script
+
+The scape's boxes are empty until its script runs. To have the page in its final shape before that,
+so that nothing moves as the scape comes in, write the two boxes in your markup with the classes the
+scape will give them, and pass them to `createScape(..., { timeline, triangle })`:
+
+```html
+<div class="elnascape elnascape-timeline"></div>   <!-- with ticks: false, add is-tickless -->
+<div class="elnascape elnascape-stage"></div>
+```
+
+The stylesheet gives the timeline its height, and the stage, until the scape takes it (`is-mounted`),
+the room in `--elnascape-room`: a length, or a percentage of the box's width. The default,
+`calc(56px + 80%)`, is a triangle as wide as the box at the default aspect, with the funnel and labels
+above it and the room below. If your options size it otherwise (`aspect`, `maxHeight`, `inset`, or a
+timeline elsewhere, which leaves out the funnel: 26px of bands, not 56px), set it to match:
+
+```css
+.my-page .elnascape-stage { --elnascape-room: calc(26px + 100%); } /* square cells, no funnel */
+```
+
+On destroy, the scape takes off only the classes it added.
+
+#### Drawn before the call returns
+
+A layout that changes the scape's size draws it again at once, before `createScape`, `setOptions` or
+`layout()` returns (and, for a box that changed size by itself, in the frame the scape notices it):
+a canvas given a new size is wiped, and no frame is painted with it blank. An animation under way
+goes on from there in the frames after.
+
+### Long series
+
+A scape looks continuous by having many periods (a temperature a day, a river's flow a week, the bars
+of a piece of music): hundreds to thousands, not blended colours. Drawn as shapes, a picture costs as
+much as it has cells, and 1,500 periods have 1,125,750. So where cells are narrower than
+`pixelCells` (by default diamonds under 2 CSS pixels, bricks under 4), the scape and the thumbnails
+draw them pixel by pixel: each device pixel takes the colour of the one stretch under its middle
+(`src/pixels.ts`). A picture then costs as much as it has pixels, whatever the series' length.
+
+A frame of a glide in a scape 620 CSS pixels wide (Chrome on the GPU, `checks/frames.js`):
+
+| Periods | Cells (CSS px) | Diamonds, shapes always | Diamonds | Bricks, shapes always | Bricks |
+|---|---|---|---|---|---|
+| 40 | 15.5 | 0.8 ms | 0.7 ms | 0.6 ms | 0.6 ms |
+| 120 | 5.2 | 1.8 ms | 1.7 ms | 2.9 ms | 2.8 ms |
+| 300 | 2.1 | 7.5 ms | 6.6 ms (shapes) | 19 ms | 2.4 ms |
+| 600 | 1.0 | 29 ms | 2.7 ms | 57 ms | 2.5 ms |
+| 1,500 | 0.4 | crashed the tab | 2.7 ms | not run | 3.4 ms |
+
+On a screen of two device pixels to a CSS pixel, the shapes cost as much (they cost by the cell: 600
+periods, 30 ms and 63 ms), and the pixels, four times as many, 8 to 10 ms.
+
+What changes, and what doesn't:
+
+- **Everything drawn over the cells is as before**: the camera's glide, the first fill, the depth
+  cut, a new look's crossfade and a new series' fade, the funnel, the marks, the ring around
+  the stretch pointed at; both shapes, both kinds of series, light and dark pages, forced colours.
+  Pointing never looked at the drawing. The lines are found between neighbouring pixels whose
+  stretches' classes differ, as wide as `--elnascape-lines-width`, in `--elnascape-lines`.
+- **Every pixel is a stretch that is there.** Where several stretches share a pixel, one of them shows
+  (the one under its middle), never a blend of their colours, which would be a colour no stretch has.
+- **Bricks are the same** at rest: a brick is the pixels inside its edges, rounded as its shape rounds
+  them. While they fade, a level or two of 255 apart (they fade as one picture, not brick by brick).
+- **Diamonds lose their smoothed edges**, at under 2 CSS pixels a blur of a pixel or so.
+- **Small cells are a little deeper in colour.** Shapes let the page through where two colours meet
+  (each colour is one shape, and two shapes' smoothed edges don't quite cover a pixel between them);
+  where cells are small nearly every pixel is such a seam, and a smooth series' picture at 1 to 2
+  pixels a cell has 80 to 86% of its ink. Drawn by pixels it has all of it. A glide across the switch
+  deepens the colours in one frame by about that much.
+
+`pixelCells: 0` draws shapes always; `Infinity`, pixels always; `{ diamonds: 1 }`, a
+width of the host's own for one shape. `createThumbnails` and `drawScape` take the same option. The
+static SVG is not changed: it is vector, a shape per cell, at any length (at 1,500 periods, 10 MB).
+
+### Styling
+
+Everything the scape looks like comes from CSS and the options above. Nothing about any host's look
+is built in. Left alone, it takes the page it's on: its ink is the text's colour (`currentColor`),
+its surface the page's background (`Canvas`), and its greys are mixes of the two. Its palette is
+its own orange–grey–blue.
+
+Set any of these on an element above the scape:
+
+| Property | What it colours | Default |
+|---|---|---|
+| `--elnascape-ink` | rings, guides, the band and handles, the tags | the text's colour |
+| `--elnascape-ink-3` | labels, the ghost handle | a mix of text and page |
+| `--elnascape-surface` | halos, shades, the tooltip's ground; also picks the palette's light or dark colours | the page's background |
+| `--elnascape-axis` | ticks, the funnel's sides, the rows' marks | a mix of text and page |
+| `--elnascape-edge` | the line around the triangle | the axis |
+| `--elnascape-funnel` | the funnel's fill | a faint wash of the text's colour |
+| `--elnascape-mark-fill`, `--elnascape-mark-stroke` | a marked period's dot and its ring | the surface, the ink |
+| `--elnascape-below-depth` | how strongly the rows under a cut are drawn, 0 to 1 (`setDepth`) | `0.12` |
+| `--elnascape-below-depth-labels` | how strongly the rows' labels under a cut are drawn, 0 to 1 (`1`: as those above, and clickable with the rows gone) | `auto`: half, where the rows there are drawn |
+| `--elnascape-lines` | the look's lines between stretches that differ (`look.lines`) | the surface, as seams |
+| `--elnascape-lines-width` | their width (`0` for none) | `1px` |
+| `--elnascape-font` | every label's font family | inherited |
+| `--elnascape-room` | the stage's height before the script (below, "Before the script") | `calc(56px + 80%)` |
+
+The canvas's words are styled with ordinary CSS rules, for font and colour:
+`.elnascape-label--period` (the periods over the triangle), `.elnascape-label--row` (the rows'
+lengths), `.elnascape-label--tick` (under the timeline). The canvas reads them through hidden
+stand-ins. The tags over the timeline (`.elnascape-tag`) take the page's line height. The rest has
+stable class names (`.elnascape-timeline`, `.elnascape-band`,
+`.elnascape-handle`, `.elnascape-stage`, `.elnascape-overlay`, `.elnascape-depth` and its
+`.elnascape-depth-tag`, ...). Call `refreshTheme()` after a
+change.
+
+**Forced colours** (Windows' high contrast, or a browser told to use the reader's own colours): the
+browser repaints a page's colours in the reader's system colours, but not what a canvas draws, so the
+scape does it for its canvases. Its frame takes the system's colours, whatever the `--elnascape-*`
+properties say, as the rest of the page does: ink, labels, axis, line and marks in the text's colour
+(`CanvasText`), the surface in the background's (`Canvas`), the ghost handle in `GrayText`, and the
+funnel is only its two sides. The lines between stretches are seams of
+`Canvas`. The cells keep their palette, since they are the data (as a legend's
+swatches keep theirs), and the palette's light or dark colours follow the system's background. The
+shades, the handles and the mark under the timeline keep their fills, in those system colours. It
+follows forced colours as they come and go. The static SVG is a picture: browsers leave its colours
+alone.
+
+For example, a host's whole look can be a few properties and rules, with the palette, scale, shape,
+aspect and motion as options (the demo's Style "a host's own": `.styled` in `demo/demo.css`, and
+`demo/styled.ts`). The sports site's Seasonscape is drawn this way, with settings of its own and
+nothing built in:
+
+```css
+.my-page {
+  --elnascape-ink: var(--ink);
+  --elnascape-surface: var(--surface);
+  --elnascape-axis: var(--axis);
+  --elnascape-funnel: var(--accent-wash);
+}
+.my-page .elnascape-label { font-size: 11px; }
+.my-page .elnascape-label--period { font-weight: 600; }
+```
+
+### Thumbnails
+
+```ts
+const thumbs = createThumbnails({ look });
+for (const [canvas, s] of pairs) thumbs.add(canvas, s); // drawn when near the screen, a few a frame
+thumbs.setLook(look); thumbs.placesChanged(); // redraws what is due
+```
+
+Small cells are drawn pixel by pixel, as in the scape (above, "Long series"): a thumbnail of 1,500
+periods costs as little as one of 40 (180 by 144 pixels: under a millisecond, where shapes took 300). `createThumbnails({ pixelCells })` and `drawScape(canvas,
+series, { pixelCells })` take the scape's option.
+
+### SVG, at build time
+
+```ts
+import { renderSvg } from '@elnahal/elnascape/svg';
+writeFileSync('temperature.svg', renderSvg(series, { title: 'Contiguous US temperature', look }));
+// the line's colours on a light and a dark page (there is no CSS in a picture used as a file), the aspect:
+renderSvg(series, { look, edge: { light: '#c2c6cc', dark: '#474e57' }, aspect: 0.8 });
+// a run of periods, decades along the top, fixed light colours, smooth edges, inline in a page:
+renderSvg(series, { range: { from: 1933, to: 2014 }, ticks: { every: 10 }, colors: 'light', outline: false, crisp: false, id: 'temps' });
+// a name and a description, for a screen reader: what the picture shows, in the host's words
+renderSvg(series, { id: 'rain', title: 'Rainfall', desc: 'Wet years from 1970 to 1985, dry ones in the 1930s.' });
+// a category series, with lines between its categories, in a colour and width of the host's own
+renderSvg(leaders, { look: { ...DEFAULT_LOOK, lines: true }, linesColor: { light: '#ffffff', dark: '#14171b' }, linesWidth: 1.5 });
+```
+
+A category series is drawn in its categories, each in 8 strengths (fewer than the canvas's 16, for a
+smaller file). The lines are one path, joined into runs, a constant width on screen
+(`vector-effect: non-scaling-stroke`) whatever the picture's size: `linesWidth` (default 1) in its
+`linesColor` (default white on a light page and a near-black on a dark one, as seams, since a picture
+has no CSS to take the page's colour from).
+
+`title` is the picture's `<title>`, its accessible name, and `desc` its `<desc>`, its description
+(the words a page would give it as alt text, say). With an `id` the picture is `role="img"`, its
+`aria-labelledby` naming the title and `aria-describedby` the description; without one, the two
+elements alone, which a browser reads the same way from a file.
+
+To put a picture inline in a page (rather than as a file or an `<img>`), give it an `id`, its own in
+that page: the clip's id and the title's are made from it. Fixed colours (`colors: 'light'` or
+`'dark'`) are fills on the shapes, with no `<style>` at all. `'auto'` colours need a `<style>` for the
+dark page's rule, and its classes are named after the `id` (`.temps-b3`), so two pictures in one page
+never colour each other's cells. `crisp` (default true) draws with crisp edges: no hairline seams where
+two colours meet, but the diamonds' slanted sides in steps.
+
+### The pure core (`@elnahal/elnascape/core`)
+
+Everything without a DOM: `cellIndex`, `cellCount`, `colorSteps`, `lookColors`, `lookCss`,
+`legendGradient` (a legend's CSS gradient for a look, so that a host's legend can't disagree with
+the picture), for categories `isCategorical`, `categorySteps`, `categoryColors` (a legend's colours),
+`categoryCss`, `CATEGORY_PALETTES`, and for either kind `stepsFor` and `cssFor` (a series' bytes and
+the colours they index, for a host that draws its own), `scaleOf`, `standing`, `encodeSmall`/`smallAt` (one character per small number, for
+hosts that pack their data), `outlineOf`/`outlineUnder` (the line around a triangle, whole or cut at
+a depth), `PALETTES`, `EDGE`, and the geometry constants.
+
+## Develop
+
+```bash
+npm install
+npm run hooks:install   # once per clone: the type check and tests before every commit
+npm run dev             # the demo, http://localhost:5173/demo/
+npm test                # unit tests (node --test)
+npm run check           # types
+npm run build           # dist/
+npm run pack:check      # the files a release would hold
+```
+
+`main` changes only through pull requests, squash-merged, each passing Checks
+(`.github/workflows/checks.yml`). Versions reach npm only through Release and Publish
+(`PUBLISHING.md`); `npm publish` anywhere else stops (`scripts/guard.ts`).
+
+`checks/at-once.js` measures a change of series frame by frame, in the demo's console (its header
+says how); `checks/frames.js`, how long a picture and a glide take at 40 to 1,500 periods; and
+`checks/old-new.js` compares the live canvases and thumbnails of two copies of `src` (an earlier one
+copied into `checks/out/`), frame by frame, through every animation. `checks/pack.js` and
+`checks/svg-in-node.js` are run by Checks and Publish.
+
+The demo (`demo/`) is a small host. `demo/samples.ts` makes series of the sample data
+(`samples/README.md`) with two ways of placing a stretch, and works as a template for any host.
+`demo/categories.html` is a host of category series: invented kinds with fads, who leads every
+stretch, with lines, strength, thumbnails, the SVG and a legend from `categoryColors`.
+
+Why things are as they are: `docs/decisions.md`. What changed in each version: `CHANGELOG.md`.
+
+## Credits
+
+- The scape plot: Meinard Müller and Nanzhu Jiang, *A scape plot representation for visualizing
+  repetitive structures of music recordings*, ISMIR 2012.
+- Red–white–blue and the grey arm of black–white–gold are ColorBrewer's RdBu and RdGy (Cynthia
+  Brewer, Mark Harrower and The Pennsylvania State University, Apache License 2.0).
+- The demo's sample data: NOAA National Centers for Environmental Information, nClimDiv
+  (`samples/README.md`).
+
+## More
+
+See more at [sports.elnahal.com](https://sports.elnahal.com).
+
+Follow [elnahal.com](https://elnahal.com) for all your elnahal related media needs.

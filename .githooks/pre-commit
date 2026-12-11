@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# .githooks/pre-commit: before every commit, no trailing whitespace (or other whitespace error) in the
+# lines it adds; and before any commit that touches code, tests, the demo, the checks or the package's
+# settings, the type check and the unit tests (a few seconds).
+#
+# Turned on once per clone with `npm run hooks:install` (git config core.hooksPath .githooks).
+# `git commit --no-verify` skips it: never without the owner's word (CLAUDE.md).
+set -euo pipefail
+
+if ! git diff --cached --check; then
+  echo "pre-commit: whitespace errors in the lines above (trailing whitespace, say); nothing was committed." >&2
+  exit 1
+fi
+
+git diff --cached --quiet -- src/ test/ demo/ checks/ scripts/ package.json package-lock.json 'tsconfig*.json' && exit 0
+
+cd "$(git rev-parse --show-toplevel)"
+if [ ! -d node_modules ]; then
+  echo "pre-commit: no node_modules here; run npm ci first." >&2
+  exit 1
+fi
+echo "pre-commit: the type check and the unit tests..."
+out=$(mktemp)
+trap 'rm -f "$out"' EXIT
+if ! { npm run --silent check && npm test --silent; } >"$out" 2>&1; then
+  cat "$out" >&2
+  echo "pre-commit: failed; nothing was committed." >&2
+  exit 1
+fi
+echo "pre-commit: passed."

@@ -1,0 +1,103 @@
+# Decisions
+
+Why the package is as it is. Each entry is a choice made while building it, with its reason. Any of
+them can be revisited: change it in a pull request, and say so here.
+
+## The package
+
+- **Framework-free TypeScript.** Compiled by `tsc` to ES modules with declarations, with no runtime
+  dependencies, so that any host can use it, whatever it is built with. There are three entry points:
+  `.` (the browser), `./core` and `./svg` (pure and safe in Node at build time), plus `./style.css`.
+- **The host owns every word.** Every label and accessible name is an option (`labels`). The tooltip
+  is either the package's own (`createTip`, a module of its own so that a host that leaves it out
+  doesn't bundle it) or the host's, placed from the `tip` and `tiphide` events.
+- **The look is settings, never defaults copied from a host.** Every part of the look is either CSS
+  (custom properties, and rules on `.elnascape-label--*` that the canvas reads through hidden
+  stand-ins) or an option (palette, scale, shape, aspect, timings). The package's defaults are its
+  own: the orange–grey–blue palette, with its ink and surface taken from the page. A host's look is a
+  preset on the host's side. A new visual decision becomes a setting, with a default of the
+  package's own.
+- **Both of the reader's controls for the depth are off by default** (`depthHandle`, `clickRows`). A
+  host that drops the scape into a page gets the plain triangle; it turns them on when it wants them.
+- **Versions stay below 1.0** while the API is still changing.
+
+## Colours
+
+- **The default palette is orange–grey–blue.** Blue and orange are the pair that colour-blind readers
+  confuse least: matching steps of the two arms stay 13.5 to 26.8 apart (OKLab ΔE × 100) under
+  simulated protanopia and deuteranopia. A grey middle reads as "neither" on a light page and a dark
+  one alike, where a white or black middle melts into one kind of page.
+- **Three more palettes ship, named by their colours**: `red-white-blue` (ColorBrewer's RdBu),
+  `red-black-blue` and `black-white-gold`. They came with the Seasonscape of the sports site, the
+  package's first host.
+- **The categories' default, `'eight'`,** is a validated categorical palette of eight in its own order.
+  In a scape any two categories can touch, so every pair has to be told apart, not only neighbours in
+  a list. Its first three are the only three that every reader tells apart pair by pair, on both
+  pages; no four of the eight are. Any category past the palette's colours is a grey (`#b7b7b7` light,
+  `#5e5e5e` dark), so colours never repeat by accident. The ground that a weak lead pales to is
+  orange–grey–blue's middle grey.
+
+## Pointing
+
+A cell can be a few pixels wide (125 periods in 620 pixels are 5 pixels each), too small to stay on
+by hand.
+
+- **The triangle's edges reach 40 pixels** past it (`reach`), not the whole stage: on a wide page with
+  the triangle in the middle, the whole stage would point from far off.
+- **A mouse points from anywhere on the page within that reach** (a listener on the window), since the
+  triangle's top corners and foot touch its canvas's sides. Clicks open only on the canvas, so the
+  scape never takes a host's click.
+- **Beside a side, the pointer's height picks the stretch**, so that climbing a side is moving up or
+  down.
+- **A stretch holds the pointer 3 pixels past its border** (`hold`, at most nearly half a cell), so
+  that a hand's tremor doesn't flick between two.
+- **On touch**, a finger held still then slid points the same way. Lifted after sliding, it leaves a
+  first tap rather than opening.
+
+## Kinds of series
+
+- **Categories are a series of their own kind** (`CategorySeries`), not a `place` read another way.
+  A host's code reads right, and `Series` stays as it was, so no host's types break. There is no
+  switch for paling: a host leaves `strength` out, or reads its own flag inside it and calls
+  `placesChanged()`.
+- **Lines between stretches are seams of the page by default.** Pale cells read better with lines in
+  the ink; the README says how.
+
+## Long series
+
+- **Small cells are drawn by the pixel** (`src/pixels.ts`): each pixel takes the colour of the one
+  stretch under its middle, never a blend. A blend would show a colour no stretch has. A scape looks
+  continuous by having many periods, not by blending.
+- **The switch is in CSS pixels**, not the device's, because shapes cost by the cell: 600 periods cost
+  29 ms a frame as shapes at one device pixel to a CSS pixel, and 30 ms at two. Drawn by the pixel,
+  they cost 2.7 ms.
+- **Diamonds switch under 2 CSS pixels**: on shapes the slowest frame is then about 7 to 9 ms (300
+  periods in 620 pixels), and under 2 pixels a cell the two drawings look alike. **Bricks switch under
+  4**: their pixels are their shapes, and as shapes they cost the most (19 ms at 300 periods).
+- **Small cells come out a little deeper in colour** than shapes drew them, since shapes let the page
+  through every seam between two colours. This was measured, and the README says it.
+
+## Releasing
+
+- **npm, privately, under a scope.** Private packages on npm must be scoped. The scope is the name the
+  package keeps if it ever goes public.
+- **Only the Publish workflow publishes**, by trusted publishing from GitHub's own runners, with no
+  publish token. Once the package's npm settings refuse tokens, npm itself enforces the rule, not a
+  script that someone could skip. `scripts/guard.ts` stops an `npm publish` anywhere else by mistake.
+  The rule came from an early version published from a branch that was never merged: work begun
+  from `main` afterwards still had a feature that version had taken out.
+- **`main` changes only through pull requests**, squash-merged, each passing Checks. A release is a
+  tag made by the Release workflow on a commit of `main` that passed Checks (`PUBLISHING.md`).
+
+## Tried and dropped
+
+- **A magnifier** (in the first versions): a lens over the triangle to make small cells big enough to
+  point at. It went away just where the reader wanted it, off the edge, and it was hard to stay on
+  one cell inside it. The edges that hold the pointer replaced it.
+- **Blending cells to look continuous** (when categories came): blending draws stretches that don't
+  exist. Continuity comes from many periods instead.
+- **A "light"** (`light()`, for a host that played a scape as sound): stretches lit in time with the
+  sound. The package never played sound, and the light was its only part in it, so it came out until
+  sound is designed again from the start.
+- **A host's data as samples.** The first host's own data never went into the package or its
+  repository. The samples are public domain or invented (`samples/README.md`).

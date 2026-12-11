@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>elnascape: categories</title>
+    <link rel="stylesheet" href="../src/style.css" />
+    <link rel="stylesheet" href="./demo.css" />
+    <style>
+      .legend[hidden] {
+        display: none;
+      }
+      .keys {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.3rem 0.9rem;
+      }
+      .svg svg {
+        display: block;
+        width: 100%;
+        max-width: 520px;
+        height: auto;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>elnascape: categories</h1>
+      <p class="lede">Who leads every stretch: invented kinds whose shares rise and fall in fads, a seed for each world. The host says which kind led each stretch, and how far ahead; the scape, the thumbnails and the SVG draw it. <a href="./index.html">Places</a>.</p>
+      <div class="bar">
+        <label>Periods <select id="length"><option value="40">40</option><option value="120" selected>120</option><option value="600">600</option><option value="1500">1,500</option></select></label>
+        <label>Kinds <select id="kinds"><option value="3">3</option><option value="6" selected>6</option><option value="10">10 (two as any other)</option></select></label>
+        <label>Lines <select id="lines"><option value="on">between kinds</option><option value="">none</option></select></label>
+        <label>Colour <select id="strength"><option value="">full</option><option value="lead">paler where the lead is small</option></select></label>
+        <label>Shape <select id="shape"><option value="diamonds">diamonds</option><option value="bricks">bricks</option></select></label>
+        <label>Theme <select id="theme"><option value="auto">the page's</option><option value="light">light</option><option value="dark">dark</option></select></label>
+        <button id="all" type="button">Every period</button>
+      </div>
+      <div class="panel">
+        <p class="name" id="name"></p>
+        <div id="scape"></div>
+        <div class="read"><span class="swatch" id="swatch"></span><span><span class="rank" id="rank"></span> <span class="what" id="what"></span></span></div>
+        <div class="legend keys" id="keys"></div>
+        <div class="legend" id="paled" hidden><span>A small lead</span><span class="ramp" id="pale"></span><span>a lead of a fifth of the leader's share, or more</span></div>
+      </div>
+      <h2>Eight worlds</h2>
+      <ul class="grid" id="grid"></ul>
+      <h2>The same, as a static SVG</h2>
+      <div class="svg" id="svg"></div>
+    </main>
+    <script type="module" src="./categories.ts"></script>
+  </body>
+</html>
