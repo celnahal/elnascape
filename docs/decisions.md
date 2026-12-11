@@ -82,7 +82,8 @@ by hand.
 - **npm, privately, under a scope.** Private packages on npm must be scoped. The scope is the name the
   package keeps if it ever goes public.
 - **Only the Publish to npm workflow publishes**, by trusted publishing from GitHub's own runners, with no
-  publish token. Once the package's npm settings refuse tokens, npm itself enforces the rule, not a
+  token of any kind in GitHub. It publishes the very tarball it has just installed and tested, so no
+  token is needed to check the version afterwards either. Once the package's npm settings refuse tokens, npm itself enforces the rule, not a
   script that someone could skip. `scripts/guard.ts` stops an `npm publish` anywhere else by mistake.
   The rule came from an early version published from a branch that was never merged: work begun
   from `main` afterwards still had a feature that version had taken out.

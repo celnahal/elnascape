@@ -22,11 +22,13 @@ package only from Publish to npm, by trusted publishing.
    - starts Publish to npm on the tag, and links its run from the summary.
 3. **Publish to npm** runs on the tag, in the environment `npm`, which only `v*` tags may use. It:
    - refuses a tag that isn't `package.json`'s version;
-   - runs `npm publish`: the guard, then the type check, the tests and the build (prepack), then the
-     upload, by trusted publishing, with no token;
-   - installs the version back from npm into a scratch project and renders an SVG in Node with it
-     (`checks/svg-in-node.js`). That needs the environment's secret `NPM_READ_TOKEN`, below; without
-     it, the step warns and checks nothing.
+   - stops if npm would be handed a token from anywhere (the environment, an `.npmrc`);
+   - runs the guard (`scripts/guard.ts`), then the type check, the tests and the build, and checks the
+     package's files;
+   - packs the tarball, installs it into a scratch project and renders an SVG in Node with it
+     (`checks/svg-in-node.js`);
+   - publishes that same tarball, by trusted publishing alone. What reaches npm is the file just
+     tested.
 
 A release made by hand on GitHub (a tag `vX.Y.Z` on `main`) starts Publish to npm too.
 
@@ -38,21 +40,26 @@ did reach npm and turns out wrong is fixed by the next version, never by replaci
 
 - **npm**: the package `@elnahal/elnascape`, private (`publishConfig.access: restricted`).
   - Its trusted publisher: GitHub Actions, repository `celnahal/elnascape`, workflow `publish.yml`,
-    environment `npm`. Renaming the workflow file or the environment breaks publishing until the
-    trusted publisher is changed to match.
-  - Its publishing access: two-factor authentication required, and tokens refused. So only Publish to npm
-    can publish, whatever anyone runs elsewhere.
+    environment `npm`, allowed to publish and nothing else (no dist-tags). Renaming the workflow file
+    or the environment breaks publishing until the trusted publisher is changed to match.
+  - Its publishing access: two-factor authentication required, and tokens refused. So only Publish to
+    npm can publish, whatever anyone runs elsewhere.
 - **GitHub**:
-  - The environment `npm`, limited to tags `v*`, with the secret `NPM_READ_TOKEN`: a granular npm
-    token with read-only access to the package, for the check after publishing. Trusted publishing
-    covers publishing only, not installing a private package.
+  - The environment `npm`, limited to tags `v*`, with no secrets. No npm token of any kind is stored
+    in GitHub: trusted publishing needs none, and the check before publishing installs the tarball
+    itself, not the version from npm.
   - `main`'s ruleset: a pull request, squash merges only, a linear history, no force-push or
     deletion, and Checks passing, with nobody exempt.
+  - `v*` tags' ruleset: a tag, once made, is never moved or deleted.
 - **Installing elsewhere** needs a read-only token too: the README's "Install".
 
 ## The first version
 
-npm may refuse a trusted publisher for a package that doesn't exist yet. If so, 0.1.0 is published
-once by Publish to npm with a short-lived granular publish token, put in the `npm` environment as the
-secret `NODE_AUTH_TOKEN` and deleted straight after. Then the trusted publisher is added, and tokens
-are refused.
+npm adds a trusted publisher only to a package that already exists. So on 2026-12-11 the owner
+published a placeholder, `@elnahal/elnascape@0.0.0`, by hand from their own terminal, signed with
+their security key, using a throwaway npm configuration, so that no token was created. Then they
+added the trusted publisher. No publish token was ever made or stored, and none ever will be:
+version 0.1.0 and every one after it come from Publish to npm alone.
+
+A trusted publisher that has never been used expires after two days. This one has to publish its
+first version, 0.1.0, by about 05:50 US Eastern on Sunday 2026-12-13, or it is added again.
