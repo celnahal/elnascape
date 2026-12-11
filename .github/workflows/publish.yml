@@ -1,12 +1,17 @@
 # Publish to npm: the only way a version reaches npm (PUBLISHING.md). It runs on a tag vX.Y.Z, started by
 # Release (or by a release made by hand on GitHub), in the environment `npm`, which only `v*` tags may
-# use. It refuses a tag that isn't package.json's version, publishes by trusted publishing (OIDC: npm
-# trusts this workflow in this environment, and no publish token exists), then installs the version
-# back from npm into a scratch project and renders an SVG in Node with it.
+# use. It refuses a tag that isn't package.json's version, builds and packs the package, installs that
+# tarball into a scratch project and renders an SVG in Node with it, then publishes that same tarball:
+# what reaches npm is the file just tested.
+#
+# Publishing is trusted publishing alone (OIDC): npm trusts this workflow in this environment, and
+# exchanges GitHub's signed identity for a token that lasts one publish. No npm token exists anywhere
+# in GitHub, and a step below stops if npm would be handed one from any source, since a configured
+# token, even an empty one, can stand in the way of the exchange.
 #
 # npm's trusted publisher for the package: GitHub Actions, repository celnahal/elnascape, workflow
-# publish.yml, environment npm. Renaming this file or the environment breaks publishing until it is
-# changed there too.
+# publish.yml, environment npm, "Allow npm publish" only. Renaming this file or the environment breaks
+# publishing until it is changed there too.
 name: Publish to npm
 
 on:
@@ -16,7 +21,7 @@ on:
 
 permissions:
   contents: read
-  id-token: write # trusted publishing
+  id-token: write # trusted publishing: GitHub's signed identity for this run, which npm exchanges
 
 concurrency:
   group: publish-${{ github.ref }}
@@ -35,10 +40,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # (no registry-url: with one, setup-node writes an .npmrc that reads NODE_AUTH_TOKEN, and exports a
+      # placeholder for it; npm's default registry is npmjs.org already)
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          registry-url: https://registry.npmjs.org
       - name: The tag is package.json's version
         id: version
         run: |
@@ -46,46 +52,63 @@ jobs:
           version=$(jq -r .version package.json)
           [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "::error::The tag $GITHUB_REF_NAME is not package.json's version, $version."; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
-      - name: npm 11.5.1 or later (trusted publishing)
+      - name: Node 22.14 and npm 11.5.1, or later (trusted publishing)
         run: |
           set -euo pipefail
-          if ! node -e 'const [a, b, c] = process.argv[1].split(".").map(Number); process.exit(a > 11 || (a === 11 && (b > 5 || (b === 5 && c >= 1))) ? 0 : 1)' "$(npm --version)"; then
+          atLeast='const [a, b, c] = process.argv[1].split(".").map(Number); const [x, y, z] = process.argv[2].split(".").map(Number); process.exit(a > x || (a === x && (b > y || (b === y && c >= z))) ? 0 : 1)'
+          node -e "$atLeast" "$(node --version | tr -d v)" 22.14.0 || { echo "::error::Node $(node --version) is older than 22.14.0."; exit 1; }
+          if ! node -e "$atLeast" "$(npm --version)" 11.5.1; then
             npm install --global --no-audit --no-fund npm@11
           fi
-          npm --version
-      - name: Packages
-        run: npm ci --no-audit --no-fund
-      - name: Publish
-        # prepublishOnly checks that this is this workflow on this version's tag (scripts/guard.ts);
-        # prepack runs the type check, the tests and the build
-        env:
-          # empty, and unused, once npm trusts this workflow: npm asks GitHub for an OIDC identity
-          # first. Set only for a first version npm won't take that way (PUBLISHING.md, "The first
-          # version"), and deleted straight after.
-          NODE_AUTH_TOKEN: ${{ secrets.NODE_AUTH_TOKEN }}
-        run: npm publish
-      - name: Installed back from npm, an SVG in Node
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-          # a granular read-only token for the package: trusted publishing covers publishing only
-          NPM_READ_TOKEN: ${{ secrets.NPM_READ_TOKEN }}
+          node -e "$atLeast" "$(npm --version)" 11.5.1 || { echo "::error::npm $(npm --version) is older than 11.5.1."; exit 1; }
+          echo "Node $(node --version), npm $(npm --version)"
+      - name: No npm token, from anywhere
         run: |
           set -euo pipefail
-          if [ -z "$NPM_READ_TOKEN" ]; then
-            echo "::warning::No NPM_READ_TOKEN in the npm environment: $VERSION was published, but not installed back to check it (PUBLISHING.md)."
-            exit 0
-          fi
+          found=$(env | cut -d= -f1 | grep -iE '^(NODE_AUTH_TOKEN|NPM_TOKEN|npm_config_.*_?auth.*)$' || true)
+          [ -z "$found" ] || { echo "::error::npm would be given a token by the environment ($found): publishing is by trusted publishing only."; exit 1; }
+          for f in .npmrc "$(npm config get userconfig)" "$(npm config get globalconfig)"; do
+            if [ -f "$f" ] && grep -qiE '_auth|_password' "$f"; then
+              echo "::error::$f holds a credential: publishing is by trusted publishing only."
+              exit 1
+            fi
+          done
+          echo "No token: npm will publish with GitHub's identity alone."
+      - name: Packages
+        run: npm ci --no-audit --no-fund
+      - name: This workflow, on this version's tag
+        # (npm runs prepublishOnly only when publishing a folder; this publishes a tarball, so the guard runs here)
+        run: node scripts/guard.ts
+      - name: The type check, the tests, the build, and the package's files
+        run: |
+          npm run prepack
+          node checks/pack.js --built
+      - name: The tarball, installed into a scratch project, an SVG in Node
+        id: pack
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/package"
+          mkdir -p "$out"
+          npm pack --ignore-scripts --pack-destination "$out" >/dev/null
+          tarball="$out/elnahal-elnascape-$VERSION.tgz"
+          [ -f "$tarball" ] || { echo "::error::No $tarball"; ls -la "$out"; exit 1; }
+          echo "tarball=$tarball" >> "$GITHUB_OUTPUT"
           dir="$RUNNER_TEMP/consumer"
           mkdir -p "$dir"
           cp checks/svg-in-node.js "$dir/"
           cd "$dir"
-          printf '@elnahal:registry=https://registry.npmjs.org/\n//registry.npmjs.org/:_authToken=${NPM_READ_TOKEN}\n' > .npmrc
           npm init -y >/dev/null
           npm pkg set type=module
-          for i in 1 2 3 4 5 6; do
-            npm install --no-audit --no-fund "@elnahal/elnascape@$VERSION" && break
-            [ "$i" = 6 ] && { echo "::error::@elnahal/elnascape@$VERSION could not be installed from npm."; exit 1; }
-            sleep 10
-          done
+          npm install --no-audit --no-fund "$tarball"
           node svg-in-node.js
-          echo "@elnahal/elnascape@$VERSION: published, installed back from npm, and an SVG rendered in Node." >> "$GITHUB_STEP_SUMMARY"
+          echo "sha512: $(sha512sum "$tarball" | cut -d' ' -f1)"
+      - name: Publish
+        env:
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          npm publish "$TARBALL" --access restricted
+          echo "@elnahal/elnascape@$VERSION: published to npm by trusted publishing, the tarball that was installed and drew an SVG." >> "$GITHUB_STEP_SUMMARY"
