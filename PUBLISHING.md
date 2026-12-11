@@ -38,7 +38,10 @@ did reach npm and turns out wrong is fixed by the next version, never by replaci
 
 ## How it is set up
 
-- **npm**: the package `@elnahal/elnascape`, private (`publishConfig.access: restricted`).
+- **npm**: the package `@elnahal/elnascape`, public (`publishConfig.access: public`, and
+  `--access public` in Publish to npm), under the MIT licence. Each version published from the
+  public repository carries npm's provenance, which ties the tarball to the workflow run that made it.
+  Trusted publishing adds it by itself: no flag is needed.
   - Its trusted publisher: GitHub Actions, repository `celnahal/elnascape`, workflow `publish.yml`,
     environment `npm`, allowed to publish and nothing else (no dist-tags). Renaming the workflow file
     or the environment breaks publishing until the trusted publisher is changed to match.
@@ -51,7 +54,7 @@ did reach npm and turns out wrong is fixed by the next version, never by replaci
   - `main`'s ruleset: a pull request, squash merges only, a linear history, no force-push or
     deletion, and Checks passing, with nobody exempt.
   - `v*` tags' ruleset: a tag, once made, is never moved or deleted.
-- **Installing elsewhere** needs a read-only token too: the README's "Install".
+- **Installing elsewhere** needs no token: `npm install @elnahal/elnascape`.
 
 ## The first version
 
@@ -63,3 +66,6 @@ version 0.1.0 and every one after it come from Publish to npm alone.
 
 A trusted publisher that has never been used expires after two days. This one has to publish its
 first version, 0.1.0, by about 05:50 US Eastern on Sunday 2026-12-13, or it is added again.
+
+0.1.0 was published private. 0.1.1 was the first public version, under the MIT licence, with the
+repository made public before it.
