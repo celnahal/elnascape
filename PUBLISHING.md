@@ -1,8 +1,9 @@
 # Publishing
 
-A version reaches npm in two steps, both workflows on GitHub's runners: **Release** makes the tag,
-and **Publish** publishes it. Nothing else publishes: `npm publish` anywhere but Publish on its tag
-stops (`scripts/guard.ts`), and npm accepts the package only from Publish, by trusted publishing.
+A version reaches npm in two steps, both workflows on GitHub's runners: **Release** makes the tag
+from `main`, and **Publish to npm** (`publish.yml`) uploads that tag to npm. Nothing else publishes:
+`npm publish` anywhere but Publish to npm on its tag stops (`scripts/guard.ts`), and npm accepts the
+package only from Publish to npm, by trusted publishing.
 
 ## A new version
 
@@ -18,8 +19,8 @@ stops (`scripts/guard.ts`), and npm accepts the package only from Publish, by tr
    - refuses a tag that exists, and a version not newer than the last release;
    - makes the release `vX.Y.Z` of that commit, with notes GitHub writes from the pull requests merged
      since the last (`.github/release.yml` sorts them);
-   - starts Publish on the tag, and links its run from the summary.
-3. **Publish** runs on the tag, in the environment `npm`, which only `v*` tags may use. It:
+   - starts Publish to npm on the tag, and links its run from the summary.
+3. **Publish to npm** runs on the tag, in the environment `npm`, which only `v*` tags may use. It:
    - refuses a tag that isn't `package.json`'s version;
    - runs `npm publish`: the guard, then the type check, the tests and the build (prepack), then the
      upload, by trusted publishing, with no token;
@@ -27,10 +28,10 @@ stops (`scripts/guard.ts`), and npm accepts the package only from Publish, by tr
      (`checks/svg-in-node.js`). That needs the environment's secret `NPM_READ_TOKEN`, below; without
      it, the step warns and checks nothing.
 
-A release made by hand on GitHub (a tag `vX.Y.Z` on `main`) starts Publish too.
+A release made by hand on GitHub (a tag `vX.Y.Z` on `main`) starts Publish to npm too.
 
-If Publish fails after the release is made, fix the cause and run Publish again on the same tag
-(Actions, Publish, "Run workflow", the tag). npm never takes the same version twice: a version that
+If Publish to npm fails after the release is made, fix the cause and run it again on the same tag
+(Actions, Publish to npm, "Run workflow", the tag). npm never takes the same version twice: a version that
 did reach npm and turns out wrong is fixed by the next version, never by replacing it.
 
 ## How it is set up
@@ -39,7 +40,7 @@ did reach npm and turns out wrong is fixed by the next version, never by replaci
   - Its trusted publisher: GitHub Actions, repository `celnahal/elnascape`, workflow `publish.yml`,
     environment `npm`. Renaming the workflow file or the environment breaks publishing until the
     trusted publisher is changed to match.
-  - Its publishing access: two-factor authentication required, and tokens refused. So only Publish
+  - Its publishing access: two-factor authentication required, and tokens refused. So only Publish to npm
     can publish, whatever anyone runs elsewhere.
 - **GitHub**:
   - The environment `npm`, limited to tags `v*`, with the secret `NPM_READ_TOKEN`: a granular npm
@@ -52,6 +53,6 @@ did reach npm and turns out wrong is fixed by the next version, never by replaci
 ## The first version
 
 npm may refuse a trusted publisher for a package that doesn't exist yet. If so, 0.1.0 is published
-once by Publish with a short-lived granular publish token, put in the `npm` environment as the
+once by Publish to npm with a short-lived granular publish token, put in the `npm` environment as the
 secret `NODE_AUTH_TOKEN` and deleted straight after. Then the trusted publisher is added, and tokens
 are refused.

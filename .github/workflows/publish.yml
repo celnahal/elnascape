@@ -1,4 +1,4 @@
-# Publish: the only way a version reaches npm (PUBLISHING.md). It runs on a tag vX.Y.Z, started by
+# Publish to npm: the only way a version reaches npm (PUBLISHING.md). It runs on a tag vX.Y.Z, started by
 # Release (or by a release made by hand on GitHub), in the environment `npm`, which only `v*` tags may
 # use. It refuses a tag that isn't package.json's version, publishes by trusted publishing (OIDC: npm
 # trusts this workflow in this environment, and no publish token exists), then installs the version
@@ -7,7 +7,7 @@
 # npm's trusted publisher for the package: GitHub Actions, repository celnahal/elnascape, workflow
 # publish.yml, environment npm. Renaming this file or the environment breaks publishing until it is
 # changed there too.
-name: Publish
+name: Publish to npm
 
 on:
   release:
@@ -24,14 +24,14 @@ concurrency:
 
 jobs:
   publish:
-    name: Publish
+    name: Publish to npm
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: npm
     steps:
       - name: On a tag
         run: |
-          [ "$GITHUB_REF_TYPE" = tag ] || { echo "::error::Publish runs on a tag (vX.Y.Z), not the $GITHUB_REF_TYPE $GITHUB_REF_NAME."; exit 1; }
+          [ "$GITHUB_REF_TYPE" = tag ] || { echo "::error::Publish to npm runs on a tag (vX.Y.Z), not the $GITHUB_REF_TYPE $GITHUB_REF_NAME."; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

@@ -525,14 +525,14 @@ npm run pack:check      # the files a release would hold
 ```
 
 `main` changes only through pull requests, squash-merged, each passing Checks
-(`.github/workflows/checks.yml`). Versions reach npm only through Release and Publish
+(`.github/workflows/checks.yml`). Versions reach npm only through Release and Publish to npm
 (`PUBLISHING.md`); `npm publish` anywhere else stops (`scripts/guard.ts`).
 
 `checks/at-once.js` measures a change of series frame by frame, in the demo's console (its header
 says how); `checks/frames.js`, how long a picture and a glide take at 40 to 1,500 periods; and
 `checks/old-new.js` compares the live canvases and thumbnails of two copies of `src` (an earlier one
 copied into `checks/out/`), frame by frame, through every animation. `checks/pack.js` and
-`checks/svg-in-node.js` are run by Checks and Publish.
+`checks/svg-in-node.js` are run by Checks and Publish to npm.
 
 The demo (`demo/`) is a small host. `demo/samples.ts` makes series of the sample data
 (`samples/README.md`) with two ways of placing a stretch, and works as a template for any host.

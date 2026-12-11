@@ -41,7 +41,7 @@
   "scripts": {
     "build": "rm -rf dist && tsc -p tsconfig.build.json && cp src/style.css dist/style.css",
     "check": "tsc -p tsconfig.json --noEmit",
-    "test": "node --test test/",
+    "test": "node --test \"test/*.test.ts\"",
     "dev": "vite --open /demo/",
     "pack:check": "node checks/pack.js",
     "hooks:install": "git config core.hooksPath .githooks",
