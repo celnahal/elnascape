@@ -3,7 +3,25 @@
 Versions below 1.0 may change the API in a minor version. Each release's own notes, made from the
 pull requests merged since the last, are on GitHub (`PUBLISHING.md`).
 
-## 0.2.0 (unreleased)
+## 0.2.1 (2026-12-11)
+
+A fix.
+
+- **A mouse no longer points through what lies over the scape.** With a host's panel, menu or dialog
+  open over the triangle, or a bar stuck to the top of the window over it, the mouse on it pointed at
+  the stretches underneath: their tips came up over the panel, and the ring moved under it. The scape
+  now points at nothing there, and a tip that was up goes as the mouse moves onto it (README,
+  "Pointing"). Where nothing lies over the scape, the edges reach as before.
+- The scape tells what lies over it by itself, and a host sets nothing. Two things a host may notice:
+  - a control of its own inside the stage (in a corner the triangle leaves empty) no longer points
+    at the triangle's edge from within the reach;
+  - an element it lays over the triangle that should let the pointer through needs
+    `pointer-events: none`.
+- A mouse at rest points again after a change of series or periods only if nothing has come over the
+  scape under it meanwhile.
+- `checks/covered.js` checks all of it in a browser.
+
+## 0.2.0 (2026-12-11)
 
 - **Hexagons**, a third shape (`look.shape: 'hexagons'`): laid out as bricks, with slanted tops and
   bottoms as diamonds have, a third of a row each (`HEX_SLANT`). Every stretch shares a side with all

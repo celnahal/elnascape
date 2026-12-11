@@ -269,9 +269,23 @@ pixels past its border, so that a hand's tremor doesn't flick between two.
 
 A mouse points from anywhere on the page within the reach (the triangle's top corners and its foot
 touch its canvas's sides), but not from the timeline, which points for itself, nor from another
-scape. A click opens what is pointed at where the click is on the scape's canvas (`isOwnClick` is
-true there); the stage has `is-pointing` while the mouse points at a stretch a click would open, and
-the cursor is then `zoom-in`.
+scape, nor through anything of the page that lies over the scape: a panel, a menu, a bar stuck to
+the top of the window, a dialog. A click opens what is pointed at where the click is on the scape's
+canvas (`isOwnClick` is true there); the stage has `is-pointing` while the mouse points at a stretch
+a click would open, and the cursor is then `zoom-in`.
+
+What lies over the scape, the scape tells by itself, and a host sets nothing:
+
+- **Inside the canvas's box**, whatever the mouse is on other than the canvas: a host's panel open
+  over the triangle, or a control of the host's own in the stage.
+- **Past the box**, where the reach goes at the triangle's corners and its foot: an element whose box
+  overlaps the canvas's, and anything inside one (a button of a panel); and an open popover or a
+  modal dialog, with its backdrop, wherever it is.
+
+Over those the scape points at nothing, and a tip that was up goes as the mouse moves onto them. The
+page beside the scape (a heading, a caption, a panel clear of the canvas) is not over it, and the
+edges reach across it as ever. An element laid over the triangle that should let the pointer through,
+a host's own drawing over it, takes `pointer-events: none`.
 
 On touch, a first tap points at a stretch and a second on it opens it. A finger held still (350 ms)
 points too, and then slides, with the same edges: the tip goes over the finger (`around`) and the
@@ -547,7 +561,9 @@ npm run pack:check      # the files a release would hold
 `checks/at-once.js` measures a change of series frame by frame, in the demo's console (its header
 says how); `checks/frames.js`, how long a picture and a glide take at 40 to 1,500 periods; and
 `checks/old-new.js` compares the live canvases and thumbnails of two copies of `src` (an earlier one
-copied into `checks/out/`), frame by frame, through every animation. `checks/pack.js` and
+copied into `checks/out/`), frame by frame, through every animation. `checks/covered.js` moves a
+mouse over panels, a dialog and a popover laid over a scape and beside it, and says where it points.
+`checks/pack.js` and
 `checks/svg-in-node.js` are run by Checks and Publish to npm.
 
 The demo (`demo/`) is a small host. `demo/samples.ts` makes series of the sample data

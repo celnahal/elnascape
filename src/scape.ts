@@ -44,6 +44,7 @@ import {
   type Shape,
   type Theme,
 } from './core.ts';
+import { isCovered, type Above } from './cover.ts';
 import { depthWeight, labelUnder } from './depth.ts';
 import { forcedColors, luminance, make, resolveColor, rgbaOf, textStyleOf, type TextStyle } from './dom.ts';
 import { lineClasses, lineSegments } from './lines.ts';
@@ -1525,9 +1526,10 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
         move = null;
         settled(m.cause, m.step);
         // the pointer may rest on a cell of the new view
-        if (lastPointer) {
-          hover = pick(lastPointer.x, lastPointer.y);
-          if (hover) point(hover, lastPointer.x, lastPointer.y);
+        const p = resting();
+        if (p) {
+          hover = pick(p.x, p.y);
+          if (hover) point(hover, p.x, p.y);
         }
       } else busy = true;
     }
@@ -1545,9 +1547,10 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
       swap.t = done(swap.start, mo.swap);
       if (swap.t >= 1) {
         swap = null;
-        if (lastPointer) {
-          hover = pick(lastPointer.x, lastPointer.y);
-          if (hover) point(hover, lastPointer.x, lastPointer.y);
+        const p = resting();
+        if (p) {
+          hover = pick(p.x, p.y);
+          if (hover) point(hover, p.x, p.y);
         }
       } else busy = true;
     }
@@ -1679,7 +1682,7 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
       // at once, a mouse resting on the triangle points into the new series now, as at a fade's end
       // (and `point` says so at the next frame, though the stretch may be the same); else the last
       // series' tip goes
-      const p = lastPointer;
+      const p = resting();
       hover = p ? pick(p.x, p.y) : null;
       if (p && hover) {
         point(hover, p.x, p.y);
@@ -1753,8 +1756,9 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
 
   // A mouse points from anywhere on the page, since the triangle's edges reach past its canvas (above
   // the top, below the foot, beside a corner that touches the box's side); but not from the timeline,
-  // which points for itself, nor from another scape. A click opens what it points at where the click
-  // is the scape's own, on its canvas.
+  // which points for itself, nor from another scape, nor from anything of the page that lies over this
+  // one (a panel, a menu, a bar stuck to the window's top, a dialog: cover.ts). A click opens what it
+  // points at where the click is the scape's own, on its canvas.
   let lastPointer: { x: number; y: number } | null = null; // the mouse, where it may point here
   /** Whether an element is the timeline's, or another scape's. */
   function elsewhere(t: EventTarget | null): boolean {
@@ -1763,27 +1767,73 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
     const box = t.closest('.elnascape-stage, .elnascape-timeline');
     return !!box && box !== st;
   }
+  /** What a node is inside: its parent, or from a shadow root its host. */
+  const outer = (n: Node): Node | null => n.parentNode ?? (n instanceof ShadowRoot ? n.host : null);
+  /** Whether an element is in the browser's top layer, drawn over everything: an open popover, a modal dialog. */
+  function inTopLayer(el: Element): boolean {
+    return [':modal', ':popover-open'].some((s) => {
+      try {
+        return el.matches(s);
+      } catch {
+        return false; // (a browser without the selector has no such layer)
+      }
+    });
+  }
+  /**
+   * Whether something of the page lies over the scape where the mouse is, on `t` (cover.ts). The
+   * canvas doesn't, nor does anything the stage is inside: that is the page under it.
+   */
+  function covered(t: EventTarget | null, x: number, y: number): boolean {
+    if (t === tri || !(t instanceof Element)) return false;
+    const under: Node[] = [];
+    for (let n: Node | null = st; n; n = outer(n)) under.push(n);
+    const on: Above[] = [];
+    for (let n: Node | null = t; n && !under.includes(n); n = outer(n)) {
+      if (n instanceof Element) on.push({ box: n.getBoundingClientRect(), topLayer: inTopLayer(n) });
+    }
+    return on.length > 0 && isCovered(tri.getBoundingClientRect(), x, y, on);
+  }
+  /** What a mouse event is on (inside a shadow root too, where the window is told only of its host). */
+  const targetOf = (e: Event): EventTarget | null => e.composedPath()[0] ?? e.target;
+  /**
+   * The mouse at rest, where it may still point here: it hasn't moved since, so what it is on is asked
+   * again, in case something has come over the scape under it (a panel opened by a key).
+   */
+  function resting(): { x: number; y: number } | null {
+    const p = lastPointer;
+    if (!p) return null;
+    const root = st.getRootNode();
+    const t = (root instanceof ShadowRoot ? root.elementFromPoint(p.x, p.y) : null) ?? document.elementFromPoint(p.x, p.y);
+    if (elsewhere(t) || covered(t, p.x, p.y)) pointNowhere(t, true);
+    return lastPointer;
+  }
+  /**
+   * The mouse on something that is not this scape's to point from: it points at nothing here. `stale`:
+   * a tip still up for a stretch no longer pointed at goes too (a change of periods leaves the tip up
+   * until the mouse at rest points again, and here it won't).
+   */
+  function pointNowhere(t: EventTarget | null, stale = false): void {
+    lastPointer = null;
+    if (rowHover !== null) {
+      rowHover = null;
+      schedule(false);
+    }
+    if (!hover && !stale) return;
+    hover = null;
+    if (!(t instanceof Node && tl.contains(t))) hideTip(); // (the timeline shows its own)
+    schedule(false);
+  }
   listen(
     window,
     'pointermove',
     (e: PointerEvent) => {
       if (e.pointerType !== 'mouse') return;
-      if (elsewhere(e.target)) {
-        lastPointer = null;
-        if (rowHover !== null) {
-          rowHover = null;
-          schedule(false);
-        }
-        if (!hover) return;
-        hover = null;
-        if (!tl.contains(e.target as Node)) hideTip(); // (the timeline shows its own)
-        schedule(false);
-        return;
-      }
+      const t = targetOf(e);
+      if (elsewhere(t) || covered(t, e.clientX, e.clientY)) return pointNowhere(t);
       lastPointer = { x: e.clientX, y: e.clientY };
       if (move || swap) return;
       // on a row's label, the label (a click cuts the rows there), and no stretch
-      const L = e.target === tri ? rowLabelAt(e.clientX, e.clientY) : null;
+      const L = t === tri ? rowLabelAt(e.clientX, e.clientY) : null;
       if (L !== rowHover) {
         rowHover = L;
         schedule(false);
