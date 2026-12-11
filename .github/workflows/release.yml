@@ -2,9 +2,9 @@
 # "Run workflow"), GitHub's phone app, or `gh workflow run release.yml`. It checks that main's last
 # commit passed Checks, reads the version from its package.json, refuses a tag that exists and a
 # version not newer than the last release, then makes the release vX.Y.Z of that commit, with notes
-# GitHub writes from the pull requests merged since the last, and starts Publish on its tag.
+# GitHub writes from the pull requests merged since the last, and starts Publish to npm on its tag.
 #
-# It starts Publish itself because a release made with a workflow's own token starts no other workflow.
+# It starts Publish to npm itself because a release made with a workflow's own token starts no other workflow.
 name: Release
 
 on:
@@ -21,7 +21,7 @@ on:
 
 permissions:
   contents: write # the release and its tag
-  actions: write # Publish, started on the tag
+  actions: write # Publish to npm, started on the tag
 
 concurrency:
   group: release
@@ -104,7 +104,7 @@ jobs:
           fi
           printf '\nhttps://github.com/%s/releases/tag/%s\n' "$GH_REPO" "$TAG" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Publish, started on the tag
+      - name: Publish to npm, started on the tag
         if: inputs.dry_run != true
         env:
           TAG: ${{ steps.tag.outputs.tag }}
@@ -116,7 +116,7 @@ jobs:
             url=$(gh run list --workflow publish.yml --event workflow_dispatch --branch "$TAG" --limit 1 --json url --jq '.[0].url // empty')
             [ -n "$url" ] && break
           done
-          printf '\nPublish: %s\n' "${url:-see the Publish workflow}" >> "$GITHUB_STEP_SUMMARY"
+          printf '\nPublish to npm: %s\n' "${url:-see the Publish to npm workflow}" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Dry run
         if: inputs.dry_run == true

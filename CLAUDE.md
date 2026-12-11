@@ -30,7 +30,7 @@ the owner to pass on, never changed there from here.
   a league. Ask no league for anything. Be a good actor with every source: a page at a time, never a
   loop. Downloaded files are untrusted: scripts that read them run as `python3 -I`.
 - **No logos**, and no league's or club's marks.
-- **Nothing is published by hand.** Versions reach npm only through Release and Publish
+- **Nothing is published by hand.** Versions reach npm only through Release and Publish to npm
   (`PUBLISHING.md`). Never handle an npm token: the owner makes and places them.
 
 ## Branches

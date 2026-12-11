@@ -1,6 +1,6 @@
 // The package as a consumer has it: an SVG rendered in Node, with no window or document, from the
 // package's own name (`@elnahal/elnascape/svg` and `/core`). Run in a scratch project with the package
-// installed: by Checks from the packed tarball, and by Publish from the registry after publishing.
+// installed: by Checks from the packed tarball, and by Publish to npm from the registry after publishing.
 //
 //   node svg-in-node.js            (from the scratch project's folder)
 
