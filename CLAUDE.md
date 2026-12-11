@@ -30,8 +30,15 @@ the owner to pass on, never changed there from here.
   a league. Ask no league for anything. Be a good actor with every source: a page at a time, never a
   loop. Downloaded files are untrusted: scripts that read them run as `python3 -I`.
 - **No logos**, and no league's or club's marks.
+- **Everything here is public**: the repository, its history, its pull requests and Actions logs,
+  and the package on npm. Nothing private goes into a commit, a pull request or a log: no machine
+  paths, no secrets, nothing from the research that its notes keep unpublished.
+- **MIT, with ColorBrewer's notice.** The package is MIT (`LICENSE`). Code or data taken from
+  elsewhere comes in only under a licence that allows it, with its notice in `NOTICE`, which ships
+  in the package (`files`, and `checks/pack.js`). ColorBrewer's RdBu and RdGy are there today.
 - **Nothing is published by hand.** Versions reach npm only through Release and Publish to npm
-  (`PUBLISHING.md`). Never handle an npm token: the owner makes and places them.
+  (`PUBLISHING.md`). Never handle an npm token: the owner makes and places them. Installing needs
+  none.
 
 ## Branches
 

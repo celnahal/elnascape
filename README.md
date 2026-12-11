@@ -75,21 +75,9 @@ was first written as the Seasonscape of [sports.elnahal.com](https://sports.elna
 
 ## Install
 
-The package is private on npm. Installing it needs a granular access token with read-only access to
-it, kept out of the project. In the project that uses it, `.npmrc`:
-
-```
-@elnahal:registry=https://registry.npmjs.org/
-//registry.npmjs.org/:_authToken=${NPM_TOKEN}
-```
-
-with `NPM_TOKEN` set in the environment (or the token line in your own `~/.npmrc` instead), then:
-
 ```bash
 npm install @elnahal/elnascape
 ```
-
-In CI, the same token as a secret, given to `npm ci` as `NPM_TOKEN`.
 
 ## Use
 
@@ -549,6 +537,11 @@ Why things are as they are: `docs/decisions.md`. What changed in each version: `
   Brewer, Mark Harrower and The Pennsylvania State University, Apache License 2.0).
 - The demo's sample data: NOAA National Centers for Environmental Information, nClimDiv
   (`samples/README.md`).
+
+## Licence
+
+MIT (`LICENSE`). ColorBrewer's palettes, RdBu and RdGy, are under their own notice and the Apache
+License 2.0 (`NOTICE`). Both files ship in the package.
 
 ## More
 

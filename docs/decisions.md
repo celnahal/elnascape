@@ -79,8 +79,10 @@ by hand.
 
 ## Releasing
 
-- **npm, privately, under a scope.** Private packages on npm must be scoped. The scope is the name the
-  package keeps if it ever goes public.
+- **npm, under a scope, public since 0.1.1.** It began private, and private packages on npm must be
+  scoped. The scope stayed as the name when it went public, with the repository, in 0.1.1.
+- **MIT.** Chosen by the owner on 2026-12-11, over Apache-2.0, ISC, BSD, Blue Oak and MPL. ColorBrewer's
+  two palettes keep their own licence, the Apache License 2.0, whose notice ships in `NOTICE`.
 - **Only the Publish to npm workflow publishes**, by trusted publishing from GitHub's own runners, with no
   token of any kind in GitHub. It publishes the very tarball it has just installed and tested, so no
   token is needed to check the version afterwards either. Once the package's npm settings refuse tokens, npm itself enforces the rule, not a

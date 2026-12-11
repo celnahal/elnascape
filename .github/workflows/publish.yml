@@ -110,5 +110,5 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
-          npm publish "$TARBALL" --access restricted
+          npm publish "$TARBALL" --access public
           echo "@elnahal/elnascape@$VERSION: published to npm by trusted publishing, the tarball that was installed and drew an SVG." >> "$GITHUB_STEP_SUMMARY"

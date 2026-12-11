@@ -3,6 +3,15 @@
 Versions below 1.0 may change the API in a minor version. Each release's own notes, made from the
 pull requests merged since the last, are on GitHub (`PUBLISHING.md`).
 
+## 0.1.1 (2026-12-11)
+
+The code is unchanged.
+
+- Licensed MIT (`LICENSE`).
+- ColorBrewer's notice ships in the package (`NOTICE`): the palettes `red-white-blue` and
+  `black-white-gold`'s grey arm are its RdBu and RdGy, under the Apache License 2.0.
+- Public on npm: `npm install @elnahal/elnascape`, with no token.
+
 ## 0.1.0 (2026-12-11)
 
 The first version under this name. Its API is that of the package before it, below.

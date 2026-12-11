@@ -1,8 +1,8 @@
 {
   "name": "@elnahal/elnascape",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Scape plots for series: every stretch of consecutive periods as one cell of a triangle, with a timeline to zoom it, thumbnails and a build-time SVG. Framework-free.",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/celnahal/elnascape.git"
@@ -30,10 +30,12 @@
   "files": [
     "dist",
     "README.md",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "LICENSE",
+    "NOTICE"
   ],
   "publishConfig": {
-    "access": "restricted"
+    "access": "public"
   },
   "engines": {
     "node": ">=20"
