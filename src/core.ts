@@ -281,11 +281,12 @@ function hexagonOutline(points: [number, number][], a: number, b: number, rows: 
 // -------------------------------------------------------------------------------------------- colour
 //
 // A look is a scale (how a place becomes a point on the colours), a palette and a shape (how a stretch
-// is drawn). A palette is two arms of five colours around a middle, eleven colours in all, for a light
-// page and a dark one, and a colour for a stretch with no place (`gap`; one for both pages, or one for
-// each), chosen to read as an obvious hole, as far from all eleven as can be. A white middle is the page
-// itself on a light page and glares on a dark one, a black middle the reverse; so every scape is ringed
-// in a thin line (EDGE), and its middle never melts into the page.
+// is drawn). A palette is two arms of colours around a middle, five an arm or so, for a light page and a
+// dark one, and a colour for a stretch with no place (`gap`; one for both pages, or one for each), chosen
+// to read as an obvious hole, far from all of them. A middle near the page's own colour says "nothing
+// to see", and its arms run away from the page to the strongest colours at their ends. On the other kind
+// of page the same colours say the reverse: a white middle glares on a dark page, where dark ends fade.
+// Every scape is ringed in a thin line (EDGE), so that a middle like the page still sits inside a shape.
 
 /** A two-sided palette's colours: the middle, then each arm outward from it to its end. */
 export type Ramp = { readonly mid: string; readonly good: readonly string[]; readonly bad: readonly string[] };
@@ -301,7 +302,8 @@ export type Palette = { readonly light: Ramp; readonly dark: Ramp; readonly gap:
 /**
  * Red–white–blue: ColorBrewer's RdBu in eleven classes (Cynthia Brewer, colorbrewer2.org, Apache
  * License 2.0), dark red through near-white to navy, a tenth of the places per colour; the colours of
- * the chart the Seasonscape is a homage to. The same on either page.
+ * the chart the Seasonscape is a homage to. The same on either page, and made for a light one: on a
+ * dark page its middle is the brightest thing there (17 to 1) and its ends the faintest (1.4 to 1).
  */
 const RDBU: Ramp = {
   mid: '#f7f7f7',
@@ -312,7 +314,7 @@ const RDBU: Ramp = {
 /**
  * Red–black–blue: Red–white–blue's hues for a dark page, computed in OKLCH (red at hue 27, blue at
  * 255), the middle black at lightness 0.15 and each arm rising to a bright end, about 0.12 a step; as
- * wide a range as Red–white–blue's. The same on either page.
+ * wide a range as Red–white–blue's. The same on either page, and made for a dark one.
  */
 const RBB: Ramp = {
   mid: '#0b0b0b',
@@ -321,47 +323,63 @@ const RBB: Ramp = {
 };
 
 /**
+ * Red and blue for either page (since 0.5.0): on a light page Red–white–blue without its navy, on a dark
+ * one Red–black–blue without its palest red. With them, each has its two ends equally dark, or equally
+ * bright, told apart by hue alone; without them, the last is the darker on both pages.
+ */
+const RB_LIGHT: Ramp = { ...RDBU, good: RDBU.good.slice(0, -1) };
+const RB_DARK: Ramp = { ...RBB, bad: RBB.bad.slice(0, -1) };
+
+/**
  * Black–white–gold (the sports site's "Pittsburgh"): black for the last, gold for the first, through
- * white. The grey arm is ColorBrewer's RdGy (Apache License 2.0), ending at a charcoal on a dark page,
- * where black would vanish; the gold arm is computed in OKLCH, its middle class at lightness 0.815,
- * chroma 0.16, hue 81, going on to an old gold at 0.65 for the best.
+ * white. The grey arm is ColorBrewer's RdGy (Apache License 2.0); the gold arm is computed in OKLCH, its
+ * middle class at lightness 0.815, chroma 0.16, hue 81, going on to an old gold at 0.65 for the best.
+ * On a dark page (since 0.5.0; before, the same white middle) both rise from near-black: the last to a
+ * plain mid grey, stopped short so that it stays well under the first, a bright gold.
  */
 const GOLD = ['#f6e7bb', '#f7d179', '#f7b626', '#e09c00', '#be810a'];
 const BWG_LIGHT: Ramp = { mid: '#f7f7f7', good: GOLD, bad: ['#e0e0e0', '#bababa', '#878787', '#4d4d4d', '#1a1a1a'] };
-const BWG_DARK: Ramp = { mid: '#f7f7f7', good: GOLD, bad: ['#d2d2d2', '#afafaf', '#8d8d8d', '#6c6c6c', '#4d4d4d'] };
+const BWG_DARK: Ramp = {
+  mid: '#0b0b0b',
+  good: ['#441e00', '#784000', '#ab6b00', '#d99b00', '#ffd247'],
+  bad: ['#242424', '#393939', '#505050', '#676767', '#808080'],
+};
 
 /**
- * Orange–grey–blue, the package's own (2026-12-08): two arms around a neutral grey middle, so that
- * the middle reads as "neither" on a light page and a dark one alike, each arm one hue (orange at OKLCH
- * hue 48, blue at 252) in five steps of lightness, computed in OKLCH. Blue and orange are the pair
- * least confused by colour-blind readers: matching steps of the two arms stay 13.5 to 26.8 apart
- * (OKLab ΔE × 100) under simulated protanopia and deuteranopia. On a light page the middle is a pale
- * grey and the arms darken to their ends; on a dark page the middle is a dark grey and the arms
- * brighten. Checked with the dataviz skill's validator: each arm monotone in lightness, at least 0.06
- * a step, one hue; the arms' ends clear 7:1 against the page. A stretch with no place is black, the
- * colour farthest from all eleven in both modes (ΔE 44 and 33).
+ * Orange–grey–blue, the package's own (2026-12-08, redrawn for 0.5.0): two arms around a neutral grey
+ * middle near the page's own colour, so that the middle reads as "neither". Blue and orange are the pair
+ * least confused by colour-blind readers. Computed in OKLCH, each arm steady in lightness and bending a
+ * little in hue: on a light page from sand (hue 78) to a full orange (44), short of brown, and from sky
+ * (225) to navy (263); on a dark page from a dark rust (38) to orange (50), short of peach, and from
+ * slate blue (262) to a pale sky (236). The blue arm goes further
+ * from the page than the orange on both pages, so that the two ends differ in lightness too: the ends
+ * are 39 apart on a light page and 29 on a dark one (OKLab ΔE × 100), and at least 28.6 and 24.3 under
+ * simulated protanopia and deuteranopia. (Until 0.5.0 they were 25 and 21 apart, and nearly equal in
+ * grey.) The orange end is 3.9 to 1 against a white page, 6.6 to 1 against a near-black one.
  */
 const OGB_LIGHT: Ramp = {
-  mid: '#e8e8e8',
-  good: ['#a0cbfb', '#73abe8', '#458ad5', '#046abe', '#034e8e'],
-  bad: ['#f9b999', '#e7966b', '#d4723b', '#b95202', '#923f00'],
+  mid: '#f1f1f1',
+  good: ['#c0dde9', '#81bde0', '#4493d0', '#2160ab', '#163372'],
+  bad: ['#eddbc1', '#f0c18e', '#f3a05b', '#ea7c31', '#d65c19'],
 };
 const OGB_DARK: Ramp = {
-  mid: '#353535',
-  good: ['#2c527c', '#3a70a9', '#488ed9', '#65aefe', '#a5cffe'],
-  bad: ['#743e20', '#9c5126', '#c6652c', '#f27a32', '#ffa475'],
+  mid: '#2b2b2b',
+  good: ['#314770', '#3866a7', '#438ad1', '#60afed', '#94d4fb'],
+  bad: ['#5f3123', '#884125', '#b05225', '#d66622', '#f57a23'],
 };
 
 /**
  * The palettes this package ships, by name. A host may pass a Palette of its own instead of a name.
- * Orange–grey–blue is the package's own default; the other three came with the sports site's
- * Seasonscape.
+ * Orange–grey–blue is the package's own default. It, red-blue and black-white-gold are each for a light
+ * page and a dark one; red-white-blue and red-black-blue are one set of colours for both, the first made
+ * for a light page and the second for a dark one.
  */
 export const PALETTES = {
-  'orange-grey-blue': { light: OGB_LIGHT, dark: OGB_DARK, gap: '#000000' },
+  'orange-grey-blue': { light: OGB_LIGHT, dark: OGB_DARK, gap: { light: '#000000', dark: '#ffffff' } },
+  'red-blue': { light: RB_LIGHT, dark: RB_DARK, gap: { light: '#000000', dark: '#ffffff' } },
   'red-white-blue': { light: RDBU, dark: RDBU, gap: '#000000' },
   'red-black-blue': { light: RBB, dark: RBB, gap: '#ffffff' },
-  'black-white-gold': { light: BWG_LIGHT, dark: BWG_DARK, gap: '#1e2a8c' },
+  'black-white-gold': { light: BWG_LIGHT, dark: BWG_DARK, gap: { light: '#1e2a8c', dark: '#ffffff' } },
 } as const satisfies Record<string, Palette>;
 export type PaletteName = keyof typeof PALETTES;
 
@@ -387,21 +405,21 @@ export const MAX_CATEGORIES = 14;
  * ΔE × 100 at least 12.6) and by every reader (at least 19.4), on both pages; past three, no four of
  * the eight are, whatever their order. A host with more than three leans on lines between them
  * (`look.lines`) and its own words. Any other is a grey 15 apart from every colour and from the
- * ground; the ground is orange–grey–blue's middle grey, so that a category only a little ahead reads
- * as "neither" does there. A stretch with none is black.
+ * ground; the ground is a neutral grey near the page's, so that a category only a little ahead reads
+ * as "neither". A stretch with none is black on a light page, white on a dark one.
  */
-const EIGHT: CategoryPalette & { readonly gap: string } = {
+const EIGHT: CategoryPalette = {
   light: {
     colors: ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'],
     other: '#b7b7b7',
-    ground: OGB_LIGHT.mid,
+    ground: '#e8e8e8',
   },
   dark: {
     colors: ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'],
     other: '#5e5e5e',
-    ground: OGB_DARK.mid,
+    ground: '#353535',
   },
-  gap: '#000000',
+  gap: { light: '#000000', dark: '#ffffff' },
 };
 
 /** The category palettes this package ships, by name. A host may pass a CategoryPalette of its own instead. */
@@ -410,9 +428,10 @@ export type CategoryPaletteName = keyof typeof CATEGORY_PALETTES;
 
 /**
  * How a place becomes a point on the colours, from -1 (last) through 0 (the middle) to 1 (first).
- * - linear: straight along the places, the colours blended between the palette's eleven.
- * - eleven: the same, each place taking the nearest of the eleven: the ends the top and bottom 5%, the
- *   middle colour the middle tenth.
+ * - linear: straight along the places, the colours blended between the palette's.
+ * - eleven: the same in eleven even steps: the ends the top and bottom 5%, the middle colour the middle
+ *   tenth. Where an arm has five colours, the steps are the palette's own colours; where it has more or
+ *   fewer, blends of them.
  */
 export type Scale = 'linear' | 'eleven';
 export const SCALES: readonly Scale[] = ['linear', 'eleven'];
@@ -511,7 +530,7 @@ export function scaleOf(scale: Scale, p: number): number {
 /** The eleven steps' edges, as places (0 last, 1 first): the ends a twentieth each, the others a tenth. */
 export const STEP_EDGES = [0, 0.05, 0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85, 0.95, 1] as const;
 
-/** How many colours the browser draws a look with: 61, so that each of the palette's eleven lands on one. */
+/** How many colours the browser draws a look with: 61, so that each colour of an arm of five lands on one. */
 export const COLOR_STEPS = 61;
 
 /** The colour (0 to steps - 1) of a point on the scale (-1 to 1). */
@@ -568,7 +587,7 @@ export function rampColors(c: Ramp, steps = COLOR_STEPS): RGB[] {
 
 /**
  * A look's colours on one page, each [r, g, b] in 0-255: `steps` of them from last (index 0) to first,
- * index i standing for the point -1 + 2i / (steps - 1) on the scale, so that the palette's eleven
+ * index i standing for the point -1 + 2i / (steps - 1) on the scale, so that a palette of eleven's
  * colours fall a tenth of the places apart. Both scales draw from the same colours.
  */
 export function lookColors(look: Pick<Look, 'palette'>, theme: Theme, steps = COLOR_STEPS): RGB[] {

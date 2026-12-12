@@ -3,6 +3,25 @@
 Versions below 1.0 may change the API in a minor version. Each release's own notes, made from the
 pull requests merged since the last, are on GitHub (`PUBLISHING.md`).
 
+## 0.5.0 (2026-12-12)
+
+Palettes made for the page they are on (README, "The palettes"; why, `docs/decisions.md`, "Colours").
+**A host that uses the default palette, `black-white-gold` or categories sees its pictures change.**
+
+- **`red-blue`**, a new palette for both pages: on a light page `red-white-blue` without its navy, on a
+  dark one `red-black-blue` without its palest red. Those two are unchanged.
+- **The default, `orange-grey-blue`, is redrawn**, on both pages. Its two ends are further apart and
+  differ in lightness, its orange stays orange (no brown on a light page, no peach on a dark one), and its
+  middle is quieter.
+- **`black-white-gold` has a dark form**: on a dark page it runs from mid grey through near-black to a
+  bright gold, where it had a white middle. A light page is unchanged.
+- **Holes are white on a dark page**, in `orange-grey-blue`, `black-white-gold`, `red-blue` and the
+  categories' `'eight'`. They were black, or dark blue, and nearly vanished there.
+  - `PALETTES[name].gap` and `CATEGORY_PALETTES.eight.gap` are `{ light, dark }` in those. A host that
+    reads one as a string (a legend's key, say) reads it with `gapOf(palette, theme)`.
+- The categories' colours, and the grey a weak lead pales to, are unchanged.
+- To keep a picture as it was, pass 0.4.0's colours as a palette of your own.
+
 ## 0.4.0 (2026-12-12)
 
 - **A hole may have a colour for each page.** `gap`, the colour of a stretch with no place (or no

@@ -2,9 +2,11 @@ elnascape
 Copyright (c) 2026 Chris El Nahal, under the MIT License (LICENSE).
 
 This package includes colours from ColorBrewer: the palette red-white-blue is
-ColorBrewer's RdBu, and the grey arm of black-white-gold is ColorBrewer's RdGy
-(src/core.ts; dist/core.js in the package). They are used under ColorBrewer's
-licence, the Apache License, Version 2.0, not under the MIT License.
+ColorBrewer's RdBu, the palette red-blue on a light page is RdBu without its
+darkest blue, and the grey arm of black-white-gold on a light page is
+ColorBrewer's RdGy (src/core.ts; dist/core.js in the package). They are used
+under ColorBrewer's licence, the Apache License, Version 2.0, not under the MIT
+License.
 
 This product includes color specifications and designs developed by Cynthia
 Brewer (http://colorbrewer.org/).

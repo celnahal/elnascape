@@ -24,27 +24,55 @@ them can be revisited: change it in a pull request, and say so here.
 ## Colours
 
 - **The default palette is orange–grey–blue.** Blue and orange are the pair that colour-blind readers
-  confuse least: matching steps of the two arms stay 13.5 to 26.8 apart (OKLab ΔE × 100) under
-  simulated protanopia and deuteranopia. A grey middle reads as "neither" on a light page and a dark
-  one alike, where a white or black middle melts into one kind of page.
-- **Three more palettes ship, named by their colours**: `red-white-blue` (ColorBrewer's RdBu),
-  `red-black-blue` and `black-white-gold`. They came with the Seasonscape of the sports site, the
-  package's first host.
+  confuse least. Its colours were redrawn for 0.5.0 (below).
+- **A palette is made for the page it is on (0.5.0).** Its middle is nearly the page's own colour, so that
+  "nothing to see" looks like it, and its arms run away from the page: they darken on a light page and
+  brighten on a dark one. This was measured on a near-black page (`#14171b`): red–white–blue's white
+  middle stands at 17 to 1 there and its ends at 1.4 to 1, so the ordinary stretches shouted and the best
+  and the worst faded. (Before, a middle like the page counted against a palette. The line around every
+  scape holds its shape.) So `black-white-gold` has a dark form of its own, and `red-blue` pairs
+  red–white–blue's colours on a light page with red–black–blue's on a dark one.
+- **The two ends differ in lightness too (0.5.0).** Where both ends are equally dark, or equally bright,
+  the best and the worst differ in hue alone: in grey they are all but one colour, and red-weak readers
+  are left with little. Now one arm goes further than the other. In `red-blue` that is one colour left
+  out, the navy on a light page and the palest red on a dark one.
+
+  | The two ends apart (OKLab ΔE × 100) | Before | 0.5.0 | Least, red-weak or green-weak: before | 0.5.0 |
+  |---|---|---|---|---|
+  | `orange-grey-blue`, light page | 25.2 | 38.9 | 19.6 | 28.6 |
+  | `orange-grey-blue`, dark page | 20.5 | 29.1 | 18.0 | 24.3 |
+  | `black-white-gold`, dark page | 26.6 | 32.1 | 23.0 | 30.2 |
+  | `red-blue`, light page (before: `red-white-blue`) | 19.8 | 28.9 | 12.2 | 23.3 |
+  | `red-blue`, dark page (before: `red-black-blue`) | 22.1 | 27.7 | 16.1 | 21.0 |
+
+  - **What it costs.** The two sides no longer weigh the same: in the default the first is the stronger
+    end, in `red-blue` on a light page the last. And the default's middle is quieter: on a light page its
+    palest orange and blue are 7.4 apart where they were 16.5, so which side of the middle a stretch
+    falls on is harder to see just beside it. `look.lines: true` draws that border.
+  - **None of it was tested on readers.** The distances are a formula's and the colour-blind views a model
+    (Machado, Oliveira and Fernandes, 2009). The owner chose among drawings of each, on both pages
+    (2026-12-12).
+- **Gold on a dark page is grey to gold (0.5.0)**, not blue to gold, which is more vivid: the palette stays
+  black, grey and gold, and the last recedes while the first glows.
+- **`red-white-blue` and `red-black-blue` stay, unchanged**, one set of colours for both pages, for a host
+  whose page is always light or always dark. They came with the Seasonscape of the sports site, the
+  package's first host, as `black-white-gold` did.
 - **A hole's colour may differ by page (0.4.0).** A hole has to stand off the colours around it and off
   the page. Measured for red and blue, with a near-white middle on a light page and a near-black one on
   a dark page, no one colour does both: black is 1.17 to 1 against a near-black page, white is the
   light page itself, a mid grey comes close to a colour of the scale, and the best a search found that
   stands off both pages is a vivid blue, which would read as data. A colour for each page does.
   - **One colour still means both pages**, so every palette already written draws as it did.
-  - **The package's own palettes keep one colour each for now.** Their black holes are faint on a dark
-    page (1.17 to 1 against `#14171b`). Changing that changes what hosts draw, so it belongs with a
-    look at the palettes themselves.
+  - **On a dark page, the package's holes are white (0.5.0)**, in the palettes for both pages and in the
+    categories. Black is 1.17 to 1 against `#14171b`, where a hole is easily missed. White is the brightest
+    thing in the picture and can't be read as data: a grey was quieter, but too near the scale beside
+    grey to gold.
 - **The categories' default, `'eight'`,** is a validated categorical palette of eight in its own order.
   In a scape any two categories can touch, so every pair has to be told apart, not only neighbours in
   a list. Its first three are the only three that every reader tells apart pair by pair, on both
   pages; no four of the eight are. Any category past the palette's colours is a grey (`#b7b7b7` light,
-  `#5e5e5e` dark), so colours never repeat by accident. The ground that a weak lead pales to is
-  orange–grey–blue's middle grey.
+  `#5e5e5e` dark), so colours never repeat by accident. The ground that a weak lead pales to is a
+  neutral grey near the page's (`#e8e8e8` light, `#353535` dark).
 
 ## The timeline
 
