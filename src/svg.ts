@@ -2,7 +2,7 @@
 // picture made at build time. Pure (no DOM): run it in Node or a browser alike.
 //
 // Cells are 10 wide and 8 high, so a triangle is a little wider than it is tall, as the live one is.
-// Colours come in `bins` (31 by default, so that each of a palette's eleven colours lands on one);
+// Colours come in `bins` (31 by default, so that each colour of an arm of five lands on one);
 // neighbouring cells of one colour are drawn as one shape (along a row of bricks or hexagons, or of
 // diamonds that end in the same period), and each colour is one path, so a hundred periods stay a few dozen
 // kilobytes. With `colors: 'auto'`, light and dark follow the reader's system. A thin line goes around

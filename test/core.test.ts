@@ -136,6 +136,43 @@ test('a palette of the host\'s own', () => {
   assert.deepEqual(c, ['#ff0000', '#ffffff', '#00ff00']);
 });
 
+test('the palettes for both pages: a middle near the page, strong ends told apart in grey, a hole that stands off', () => {
+  const lum = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const contrast = (a: string, b: string) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+  const pages = { light: '#ffffff', dark: '#14171b' };
+  for (const name of ['orange-grey-blue', 'red-blue', 'black-white-gold'] as const) {
+    for (const theme of ['light', 'dark'] as const) {
+      const p: Palette = PALETTES[name];
+      const { mid, good, bad } = p[theme];
+      const [last, first] = [bad.at(-1)!, good.at(-1)!];
+      const at = `${name}, ${theme}`;
+      assert.ok(contrast(mid, pages[theme]) < 1.3, `${at}: the middle is nearly the page`);
+      for (const end of [last, first]) assert.ok(contrast(end, pages[theme]) > 3, `${at}: ${end} stands out`);
+      assert.ok(contrast(last, first) > 1.5, `${at}: the ends differ in lightness`);
+      assert.ok(contrast(gapOf(p, theme), pages[theme]) > 10, `${at}: the hole stands off the page`);
+      // each arm runs one way, away from the page
+      for (const arm of [good, bad]) {
+        const away = [mid, ...arm].map((c) => contrast(c, pages[theme]));
+        if (theme === 'light') assert.deepEqual(away, [...away].sort((x, y) => x - y), `${at}: an arm`);
+        else assert.deepEqual([mid, ...arm].map(lum), [mid, ...arm].map(lum).sort((x, y) => x - y), `${at}: an arm`);
+      }
+    }
+  }
+  // the two of one set of colours are as they were, and red-blue is made of them
+  assert.equal(PALETTES['red-white-blue'].light, PALETTES['red-white-blue'].dark);
+  assert.equal(PALETTES['red-black-blue'].light, PALETTES['red-black-blue'].dark);
+  assert.deepEqual(PALETTES['red-blue'].light, { ...PALETTES['red-white-blue'].light, good: ['#d1e5f0', '#92c5de', '#4393c3', '#2166ac'] });
+  assert.deepEqual(PALETTES['red-blue'].dark, { ...PALETTES['red-black-blue'].dark, bad: ['#56231f', '#8c342e', '#c14b43', '#f06c61'] });
+  // an arm of four: its ends at the scale's, the eleven steps blends between
+  const c = lookColors({ palette: 'red-blue' }, 'light').map(rgbHex);
+  assert.equal(c[0], '#67001f');
+  assert.equal(c[30], '#f7f7f7');
+  assert.equal(c[60], '#2166ac');
+});
+
 test('a hole of its own for each page, or one for both', () => {
   const each = { light: '#000000', dark: '#ffffff' };
   const both = PALETTES['red-white-blue'];
@@ -303,13 +340,13 @@ test('category colours: full at strength 1, the ground at 0, the gap last', () =
     const full = categoryColors(DEFAULT_LOOK, theme);
     assert.deepEqual(full.colors, [...eight[theme].colors]);
     assert.equal(full.other, eight[theme].other);
-    assert.equal(full.gap, eight.gap);
+    assert.equal(full.gap, gapOf(eight, theme));
     const none = categoryColors(DEFAULT_LOOK, theme, 0);
     for (const c of [...none.colors, none.other]) assert.equal(c, eight[theme].ground);
     // the CSS for the bytes: each slot's strengths, the gap last
     const css = categoryCss(DEFAULT_LOOK, theme);
     assert.equal(css.length, (eight[theme].colors.length + 1) * STRENGTHS + 1);
-    assert.equal(css[css.length - 1], eight.gap);
+    assert.equal(css[css.length - 1], gapOf(eight, theme));
     assert.deepEqual(cssFor(cats(1, 1, () => 0), DEFAULT_LOOK, theme), css);
     assert.deepEqual(cssFor(series(1, 1, () => 0), DEFAULT_LOOK, theme), lookCss(DEFAULT_LOOK, theme));
   }

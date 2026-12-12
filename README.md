@@ -138,7 +138,7 @@ scape.on('point', ({ cell }) => writeLeader(cell)); // the words are the host's:
 | Field | |
 |---|---|
 | `category(i, k)` | The category of the stretch of `k + 1` periods from period `first + i`: 0 for the look's first colour, 1 for its second, and so on. One past its colours, or more, is drawn as *any other* (the palette's `other` grey), so colours never repeat by accident. `null` for none (the gap colour). Asked once per cell and cached, as `place` is. |
-| `strength?(i, k)` | How far ahead the stretch's category is: 1 (or left out, or `null`) its full colour, toward 0 paler, to the palette's `ground` at 0, the grey that means "neither" in the package's own two-sided palette. A winner picture hides how close a lead was; this shows it. How far is "far" is the host's choice. |
+| `strength?(i, k)` | How far ahead the stretch's category is: 1 (or left out, or `null`) its full colour, toward 0 paler, to the palette's `ground` at 0, a neutral grey near the page's that means "neither". A winner picture hides how close a lead was; this shows it. How far is "far" is the host's choice. |
 | `first`, `last`, `marks?`, `name?` | As for a `Series`. |
 
 To let a reader switch between full and paler colours, read the host's own flag inside `strength` and
@@ -195,7 +195,7 @@ classes to them, and any children the host put there stay, after the scape's.
 
 | Option | Default | |
 |---|---|---|
-| `look` | `DEFAULT_LOOK` | `{ palette, scale, shape, categories?, lines? }`: `'orange-grey-blue'` (the default) `\| 'red-white-blue' \| 'red-black-blue' \| 'black-white-gold'` (or a `Palette` of your own), `'linear' \| 'eleven'`, `'diamonds' \| 'bricks' \| 'hexagons'` (below, "Shapes"); a category series' colours, `'eight'` (the default) or a `CategoryPalette` of your own; lines between stretches that differ, `true` or a list of places (above, "Lines"). |
+| `look` | `DEFAULT_LOOK` | `{ palette, scale, shape, categories?, lines? }`: `'orange-grey-blue'` (the default) `\| 'red-blue' \| 'black-white-gold' \| 'red-white-blue' \| 'red-black-blue'` (below, "The palettes"; or a `Palette` of your own), `'linear' \| 'eleven'`, `'diamonds' \| 'bricks' \| 'hexagons'` (below, "Shapes"); a category series' colours, `'eight'` (the default) or a `CategoryPalette` of your own; lines between stretches that differ, `true` or a list of places (above, "Lines"). |
 | `theme` | `'auto'` | `'light' \| 'dark'`, the palette's colours to draw. `'auto'`: by the page behind the scape (`--elnascape-surface`). |
 | `aspect` | `ASPECT` (0.8) | The triangle's height over its width. |
 | `motion` | `MOTION` | `{ move, swap, recolor, fill, drop }`: how long the glide, a new series' fade, a crossfade and the first fill take (ms; 0 for none), and how far a new series settles (px). |
@@ -516,6 +516,25 @@ nothing built in:
 .my-page .elnascape-label--period { font-weight: 600; }
 ```
 
+#### The palettes
+
+| Name | On a light page, last to first | On a dark page | Holes |
+|---|---|---|---|
+| `orange-grey-blue` (the default) | orange, pale grey, navy | orange, dark grey, pale sky | black; white |
+| `red-blue` | dark red, near-white, blue | red, near-black, light blue | black; white |
+| `black-white-gold` | black, near-white, old gold | mid grey, near-black, bright gold | dark blue; white |
+| `red-white-blue` | dark red, near-white, navy | the same | black |
+| `red-black-blue` | light red, near-black, light blue | the same | white |
+
+The first three are each made for both pages: the middle is nearly the page, so that "nothing to see"
+looks like it, and the strongest colours are at the ends, one darker than the other, so that last and
+first differ in lightness as well as in hue. The last two are one set of colours for both pages, and
+belong on one: `red-white-blue` on a light page, `red-black-blue` on a dark one. On the other, the middle
+glares and the ends fade; `red-blue` is the two of them together.
+
+Which end is which is a convention (red is worst to one reader and hottest to another), so say it in words
+on your legend.
+
 #### A palette of your own
 
 `look.palette` takes a `Palette` as well as a name: the middle's colour and each arm's, from the middle
@@ -533,7 +552,9 @@ A hole has to stand off the colours around it and off the page. A colour that do
 page seldom does on a dark one (black is 21 to 1 against white, and 1.2 to 1 against a near-black
 page), so `gap` may be one colour for each page. The scape, thumbnails and the SVG (`colors:
 'auto'` too) draw the page's. For a legend's key, `gapOf(palette, theme)` gives the page's colour, of a
-`CategoryPalette` as well. The package's own palettes each have one `gap` for both pages.
+`CategoryPalette` as well. An arm may have any number of colours, blended evenly along it; the scale
+`eleven` draws the palette's own colours where an arm has five, and blends of them where it has more or
+fewer.
 
 ### Thumbnails
 
@@ -628,8 +649,9 @@ Why things are as they are: `docs/decisions.md`. What changed in each version: `
 
 - The scape plot: Meinard Müller and Nanzhu Jiang, *A scape plot representation for visualizing
   repetitive structures of music recordings*, ISMIR 2012.
-- Red–white–blue and the grey arm of black–white–gold are ColorBrewer's RdBu and RdGy (Cynthia
-  Brewer, Mark Harrower and The Pennsylvania State University, Apache License 2.0).
+- `red-white-blue`, `red-blue` on a light page (without its darkest blue) and the grey arm of
+  `black-white-gold` on a light page are ColorBrewer's RdBu and RdGy (Cynthia Brewer, Mark Harrower and
+  The Pennsylvania State University, Apache License 2.0).
 - The demo's sample data: NOAA National Centers for Environmental Information, nClimDiv
   (`samples/README.md`).
 
