@@ -21,6 +21,11 @@
 // the stretch can always be slid as well as resized; and its dates, over the timeline, drag what they
 // name: an end each, or, written together, the stretch.
 //
+// A marked period has a dot in its cell, or a mark of the host's own shape; marks may stand on the
+// triangle's top edge instead, and then they come up near the period pointed at and move aside for one
+// another (marks.ts). Those, and the periods' labels that make way for them, are on the overlay, so
+// that pointing never draws the triangle again; a frame is asked for only while they move.
+//
 // Ported from the Seasonscape explorer of sports.elnahal.com (2026-12-08): its drawing, camera,
 // pointer, touch and keys, with its numbers, so that the site looks the same through it. Its magnifier
 // came too, and went in 0.4.0 (2026-12-08): it went away just where the reader wanted it, off the edge.
@@ -29,15 +34,15 @@ import {
   ASPECT,
   BOTTOM,
   DEFAULT_LOOK,
-  FUNNEL,
-  LABELS,
   NONE,
+  bandAbove,
   categoryCss,
   cellIndex,
   isCategorical,
   lengthOf,
   lookCss,
   markedPeriods,
+  markSizes,
   HEX_SLANT,
   outlineOf,
   outlineUnder,
@@ -45,6 +50,8 @@ import {
   stepsFor,
   type Look,
   type AnySeries,
+  type MarkOptions,
+  type MarkShape,
   type Shape,
   type Theme,
 } from './core.ts';
@@ -53,6 +60,7 @@ import { isCovered, type Above } from './cover.ts';
 import { depthWeight, labelUnder } from './depth.ts';
 import { forcedColors, luminance, make, resolveColor, rgbaOf, textStyleOf, type TextStyle } from './dom.ts';
 import { lineClasses, lineSegments } from './lines.ts';
+import { comeUp, labelStrength, liftOf, middleOf, restHeight, standAtRest, standPointed, type EdgeFrame, type Standing } from './marks.ts';
 import { pickCell } from './pick.ts';
 import { byPixels, drawPixels, packColors, packRgba, type PixelCells } from './pixels.ts';
 
@@ -85,10 +93,12 @@ export type ScapeEvents = {
   cursor: { cell: Cell };
   /**
    * A tooltip for a stretch belongs at (x, y) in the window, `gap` pixels off; or, for a finger, over
-   * `around` (the box under the finger, which would hide a tip below it). `hint`: a first tap (or a
-   * finger lifted after sliding), which a second tap on the same stretch opens.
+   * `around` (the box under the finger, which would hide a tip below it, and the marks come up by it).
+   * `above`: where marks have come up by the point, the top of them: a tip with no room under the
+   * point goes over that. `hint`: a first tap (or a finger lifted after sliding), which a second tap
+   * on the same stretch opens.
    */
-  tip: { cell: Cell; via: Via; x: number; y: number; gap: number; around?: Box; hint?: 'tap' };
+  tip: { cell: Cell; via: Via; x: number; y: number; gap: number; around?: Box; above?: number; hint?: 'tap' };
   /** The tooltip goes, after `delay` ms. */
   tiphide: { delay: number };
   /**
@@ -201,6 +211,13 @@ export type ScapeOptions = {
    */
   depthHandle?: boolean;
   /**
+   * How the marked periods (the series' `marks`) are drawn: `{ shape, on, least, most, grown, near }`.
+   * Default: a dot in each one's cell. `shape`: a host's own. `on: 'edge'`: standing on the triangle's
+   * top edge, where they come up near the period pointed at. The whole of it is given at once: setOptions
+   * replaces it.
+   */
+  marks?: MarkOptions;
+  /**
    * Which rows are labelled down the triangle's left, by their stretches' length in periods: a list
    * (`[5, 18, 25, 35]`), or a function of the periods shown and the depth (null: every row), asked at
    * each draw. Exactly those, where they fit: a label within 15 pixels of the one above it, or with
@@ -301,8 +318,10 @@ export type Motion = {
   fill: number;
   /** how far below its place a new series' triangle starts, in CSS pixels */
   drop: number;
+  /** marks on the edge coming up, following the pointer and going back: about how long after it they are there */
+  marks?: number;
 };
-export const MOTION: Motion = { move: 760, swap: 440, recolor: 420, fill: 1400, drop: 10 };
+export const MOTION: Required<Motion> = { move: 760, swap: 440, recolor: 420, fill: 1400, drop: 10, marks: 120 };
 const PAD = 9; // the timeline's inset at each end, so a handle at the very end is whole
 const LEAST = 2; // the least of the timeline shown clear of the shades (CSS px), however few periods are chosen
 /** How far outside the triangle the pointer still points at its edge (CSS px), unless told otherwise. */
@@ -436,7 +455,8 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
   let tipOn = false;
   function showTip(c: ICell, via: Via, x: number, y: number, gap: number, around?: Box, hint?: 'tap'): void {
     tipOn = true;
-    emit('tip', { cell: { a: c.y, b: c.y + c.k }, via, x, y, gap, around, hint });
+    const top = around ? y : withMarks({ top: y, bottom: y, left: x, right: x }).top;
+    emit('tip', { cell: { a: c.y, b: c.y + c.k }, via, x, y, gap, around, above: top < y ? top : undefined, hint });
   }
   function hideTip(delay = 0): void {
     if (!tipOn) return;
@@ -461,6 +481,10 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
     funnel: 'rgb(0 0 0 / 0.06)',
     markFill: '#fff',
     markStroke: '#000',
+    shapeFill: '#000',
+    shapeStroke: '#fff',
+    shapeStrokeWidth: 1,
+    markLine: '#666',
     period: label('#666'),
     row: label('#666'),
     tick: label('#666'),
@@ -479,7 +503,7 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
     const r = opt.reducedMotion;
     return typeof r === 'function' ? r() : (r ?? motionQuery.matches);
   };
-  const motion = (): Motion => ({ ...MOTION, ...opt.motion });
+  const motion = (): Required<Motion> => ({ ...MOTION, ...opt.motion });
   const aspect = () => opt.aspect ?? ASPECT;
   /** The look's colours for each kind of series, each with its gap colour last, as CSS. */
   function readPalette(): void {
@@ -503,6 +527,10 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
       funnel: c('--_funnel', 'rgb(128 128 128 / 0.1)'),
       markFill: c('--_mark-fill', surface),
       markStroke: c('--_mark-stroke', th === 'dark' ? '#eeeeee' : '#111111'),
+      shapeFill: c('--_shape-fill', th === 'dark' ? '#eeeeee' : '#111111'),
+      shapeStroke: c('--_shape-stroke', surface),
+      shapeStrokeWidth: styled ? lengthPx(css.getPropertyValue('--_shape-stroke-width'), 1) : 1,
+      markLine: c('--_mark-line', '#777777'),
       period: textStyleOf(labelPeriod),
       row: textStyleOf(labelRow),
       tick: textStyleOf(labelTick),
@@ -560,7 +588,7 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
   let stripHover: number | null = null;
   let cursor: ICell | null = null;
   let touchPick: ICell | null = null;
-  let scrub: { id: number } | null = null; // a finger held and sliding
+  let scrub: { id: number; x: number } | null = null; // a finger held and sliding, and where
   let recolor: Recolor | null = null;
   // The depth: the longest stretch shown (Infinity: every row), and the cut drawn, in rows (fractions
   // while it glides); the rows shown are the fewer of it and the periods on screen (rowsShown).
@@ -579,7 +607,7 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
   let TW = 0;
   let H = 0;
   let X0 = 0;
-  let TOP = FUNNEL + LABELS;
+  let TOP = bandAbove(true);
   let BW = 0;
   let TLX = 0;
   let funnelOn = true;
@@ -623,7 +651,7 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
         ? tr.width > 0 && tr.bottom <= sr.top + 1 && tr.left < sr.right && tr.right > sr.left
         : opt.funnel;
     TLX = tr.left - sr.left;
-    TOP = funnelOn ? FUNNEL + LABELS : LABELS;
+    TOP = bandAbove(funnelOn, opt.marks);
     tl.classList.toggle('is-tickless', opt.ticks === false);
     if (!W) return false;
     const inset = opt.inset ?? 0;
@@ -656,8 +684,10 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
   function relayout(force = false): void {
     const was = layoutKey();
     doLayout();
-    if (layoutKey() !== was) drawNow();
-    else if (force) schedule();
+    if (layoutKey() !== was) {
+      drawNow();
+      if (onEdge()) schedule(false); // (marks come up by a pointer at rest, on an edge of another size)
+    } else if (force) schedule();
   }
 
   // ---------------------------------------------------------------- drawing
@@ -674,16 +704,18 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, tri.width, tri.height);
     if (!W) return;
+    // (marks on the edge, and the periods' labels over them, are the overlay's: drawStanding)
+    const edge = onEdge();
     if (!swap) {
       drawFunnel(cur, view, 1);
-      drawPeriods(view, 1);
+      if (!edge) drawPeriods(tctx, view, 1);
       if (recolor) {
         // a new look or new places: the new colours over the old, coming up to full
         drawCells(cur, view, 1, 0, recolor);
         drawCells(cur, view, easeInOut(recolor.t), 0);
       } else drawCells(cur, view, 1, 0);
       drawEdge(view, fill, 0);
-      drawMarks(cur, view, 1, 0);
+      if (!edge) drawMarks(cur, view, 1, 0);
       drawRows(view, sel, 1);
       return;
     }
@@ -698,10 +730,12 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
       drawFunnel(w.from, w.view, out);
       drawFunnel(cur, view, into);
     }
-    if (sameView) drawPeriods(view, 1);
-    else {
-      drawPeriods(w.view, out);
-      drawPeriods(view, into);
+    if (!edge) {
+      if (sameView) drawPeriods(tctx, view, 1);
+      else {
+        drawPeriods(tctx, w.view, out);
+        drawPeriods(tctx, view, into);
+      }
     }
     drawCells(w.from, w.view, out, 0);
     drawCells(cur, view, into, drop);
@@ -710,8 +744,10 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
       drawEdge(w.view, out, 0);
       drawEdge(view, into, drop);
     }
-    drawMarks(w.from, w.view, out, 0);
-    drawMarks(cur, view, into, drop);
+    if (!edge) {
+      drawMarks(w.from, w.view, out, 0);
+      drawMarks(cur, view, into, drop);
+    }
     if (sameView && w.sel.a === sel.a && w.sel.b === sel.b) drawRows(view, sel, 1);
     else {
       drawRows(w.view, w.sel, out);
@@ -756,10 +792,15 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
     return { label, every, need };
   }
 
-  /** Period labels along the top, over the middle of each column: as many as fit. */
-  function drawPeriods(v: View, alpha: number): void {
+  /**
+   * Period labels along the top, over the middle of each column: as many as fit. `marks`: of a series
+   * whose marks stand on the edge, those there now: the labels are over them, and make way where one
+   * has come up.
+   */
+  function drawPeriods(ctx: CanvasRenderingContext2D, v: View, alpha: number, marks: readonly Standing[] | null = null): void {
     if (alpha <= 0) return;
-    const ctx = tctx;
+    const f = marks ? edgeFrame(v) : null;
+    const up = 6 + (f ? restHeight(f.cw, markSizes(opt.marks)) : 0);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const cw = TW / (v.b - v.a);
     ctx.font = paint.period.font;
@@ -774,8 +815,9 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
     ys.forEach((y, i) => {
       const x = placed[i];
       if (x === null) return;
-      ctx.globalAlpha = alpha * clamp(Math.min(y + 1 - v.a, v.b - y));
-      ctx.fillText(label(y), x, TOP - 6);
+      const text = label(y);
+      ctx.globalAlpha = alpha * clamp(Math.min(y + 1 - v.a, v.b - y)) * (f && marks ? labelStrength(x, ctx.measureText(text).width, up, marks, f) : 1);
+      ctx.fillText(text, x, TOP - up);
     });
     ctx.globalAlpha = 1;
   }
@@ -1165,7 +1207,47 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
     ctx.stroke();
   }
 
-  /** A dot in the middle of each marked period, on the triangle's top row. */
+  /** The host's own shape for a mark, or null for the dot. */
+  const ownShape = (): MarkShape | null => (opt.marks?.shape && opt.marks.shape !== 'dot' ? opt.marks.shape : null);
+  /** Whether marks stand on the triangle's top edge. */
+  const onEdge = (): boolean => opt.marks?.on === 'edge';
+  let paths: { of: MarkShape; fill: Path2D | null; line: Path2D | null } | null = null;
+  /**
+   * A mark of the host's shape, its foot at (x, foot), `h` high: in ink, with a rim of the page's colour
+   * so that it shows on every colour (the dot is the other way about).
+   */
+  function drawShape(ctx: CanvasRenderingContext2D, s: MarkShape, x: number, foot: number, h: number): void {
+    if (!(h > 0 && s.foot > 0)) return;
+    if (paths?.of !== s) paths = { of: s, fill: s.fill ? new Path2D(s.fill) : null, line: s.line ? new Path2D(s.line) : null };
+    const { fill: filled, line } = paths;
+    const scale = h / s.foot;
+    const width = s.width ?? 1;
+    ctx.save();
+    ctx.translate(x, foot);
+    ctx.scale(scale, scale);
+    ctx.translate(-s.box / 2, -s.foot);
+    if (paint.shapeStrokeWidth > 0) {
+      const rim = (2 * paint.shapeStrokeWidth) / scale;
+      ctx.strokeStyle = paint.shapeStroke;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.lineWidth = width + rim;
+      if (line) ctx.stroke(line);
+      ctx.lineWidth = rim;
+      if (filled) ctx.stroke(filled);
+      // (its own lines as an SVG's are by default, so that it is the host's own picture of it)
+      ctx.lineJoin = 'miter';
+      ctx.lineCap = 'butt';
+    }
+    ctx.fillStyle = paint.shapeFill;
+    ctx.strokeStyle = paint.shapeFill;
+    ctx.lineWidth = width;
+    if (line) ctx.stroke(line);
+    if (filled) ctx.fill(filled);
+    ctx.restore();
+  }
+
+  /** A dot (or the host's shape) in the middle of each marked period, on the triangle's top row. */
   function drawMarks(s: AnySeries, v: View, alpha: number, drop: number): void {
     const marks = marksOf(s);
     if (alpha <= 0 || !marks.length) return;
@@ -1176,6 +1258,8 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
     const ch = H / m;
     const rowAlpha = clamp((fill * (Math.ceil(m) + 1 + 6)) / 6); // as the top row fills in
     const r = clamp(Math.min(cw, ch) * 0.2, 1.6, 4.5);
+    const own = ownShape();
+    const h = clamp(Math.min(cw, ch) * 0.7, 5, 15);
     // in a brick's middle, a third of the way down a half-diamond, or a cut hexagon's middle (each by
     // area: a cut hexagon is a box (1 - T) high over a triangle T high)
     const T = HEX_SLANT;
@@ -1184,9 +1268,207 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
       const inside = Math.min(y + 1 - v.a, v.b - y);
       if (inside <= 0) continue;
       ctx.globalAlpha = alpha * rowAlpha * Math.min(1, inside);
-      dot(ctx, X0 + (y - v.a + 0.5) * cw, TOP + drop + dy, r);
+      const x = X0 + (y - v.a + 0.5) * cw;
+      if (own) drawShape(ctx, own, x, TOP + drop + dy + h / 2, h);
+      else dot(ctx, x, TOP + drop + dy, r);
     }
     ctx.globalAlpha = 1;
+  }
+
+  // Marks on the edge. How far each has come up and moved aside from where it stands at rest is kept
+  // apart from that (`raised`), so that they ride along with the camera, and go back as it starts.
+
+  const edgeMarks = new WeakMap<AnySeries, number[]>();
+  /** A series' marked periods in order, none twice (edgeMarksIn: those wholly in a view, which alone stand by one another). */
+  function edgeMarksOf(s: AnySeries): number[] {
+    let m = edgeMarks.get(s);
+    if (!m) edgeMarks.set(s, (m = [...new Set(marksOf(s))].sort((x, y) => x - y)));
+    return m;
+  }
+  const edgeMarksIn = (s: AnySeries, v: View): number[] => edgeMarksOf(s).filter((p) => p >= v.a - 1e-9 && p + 1 <= v.b + 1e-9);
+  /** The triangle's top edge, for marks to stand on (marks.ts); the canvas's sides a pixel in, for their rims. */
+  function edgeFrame(v: View): EdgeFrame {
+    const s = ownShape();
+    return { x0: X0, width: TW, cw: TW / (v.b - v.a), va: v.a, left: 1, right: W - 1, ratio: s ? s.box / s.foot : 1.1 };
+  }
+  /** How far marks of each series have come up, by period: how far aside from their place at rest, and how much taller. */
+  type Raised = Map<number, { dx: number; dh: number }>;
+  const raised = new WeakMap<AnySeries, Raised>();
+  /** The period the marks come up around, and how far (0 to 1), or null. */
+  type Focus = { period: number; up: number };
+  let focus: Focus | null = null;
+  let raisedAt = 0; // when the marks last moved, while they do
+  /** Where a pointer is along the stage, in its pixels: the mouse's, or a finger's that slides; null for the keys, a tap and the timeline. */
+  function aimed(via: Via): number | null {
+    const x = via === 'hold' ? scrub?.x : via === 'pointer' ? lastPointer?.x : undefined;
+    return x === undefined ? null : x - tri.getBoundingClientRect().left;
+  }
+  /**
+   * What the marks come up for: the period pointed at, or, with the pointer down in the rows, the one
+   * over it (over a stretch's middle, by the keys), less and less with the depth (comeUp). Nothing
+   * while the camera moves or a series changes, nor for a period outside those shown.
+   */
+  function focusNow(): Focus | null {
+    const s = shown();
+    if (!s || move || swap || fill < 1) return null;
+    const { y, k } = s.c;
+    if (y < sel.a || y + k > sel.b) return null;
+    const m = view.b - view.a;
+    const up = comeUp(k, H / m);
+    if (up <= 0) return null;
+    if (!k) return { period: y, up };
+    const x = aimed(s.via);
+    if (x === null) return { period: y + (k >> 1), up };
+    const cw = TW / m;
+    const at = (x - X0) / cw + view.a;
+    // (held a little past its border, as a stretch is)
+    const was = focus?.period;
+    const hold = Math.min(opt.hold ?? HOLD, 0.45 * cw) / cw;
+    if (was !== undefined && was >= y && was <= y + k && at >= was - hold && at < was + 1 + hold) return { period: was, up };
+    return { period: clamp(Math.floor(at), y, y + k), up };
+  }
+  /** Whether what the marks come up for has changed since they last moved. */
+  function refocused(): boolean {
+    if (!onEdge()) return false;
+    const f = focusNow();
+    return f?.period !== focus?.period || f?.up !== focus?.up;
+  }
+  /** The marks of the series shown as they will stand: at rest, or come up around a period. */
+  function standing(f: EdgeFrame, at: Focus | null): Standing[] {
+    const sizes = markSizes(opt.marks);
+    const periods = edgeMarksIn(cur, view);
+    const rest = standAtRest(periods, f, sizes);
+    if (!at) return rest;
+    const up = standPointed(periods, f, sizes, at.period);
+    return rest.map((m, i) => ({ ...m, x: m.x + (up[i].x - m.x) * at.up, h: m.h + (up[i].h - m.h) * at.up }));
+  }
+  /**
+   * Move the marks on toward where they will stand: a share of the way each frame, all of them the same
+   * share, so that those clear of one another where they were and where they are going are clear between
+   * too. Whether they have further to go.
+   */
+  function raiseMarks(now: number): boolean {
+    if (!onEdge() || !W) return false;
+    focus = focusNow();
+    const ms = reduced() ? 0 : motion().marks;
+    const part = ms > 0 ? 1 - Math.exp((-3 * (raisedAt ? now - raisedAt : 1000 / 60)) / ms) : 1;
+    let going = false;
+    for (const s of swap ? [swap.from, cur] : [cur]) {
+      const has: Raised = raised.get(s) ?? new Map();
+      const to: Raised = new Map();
+      if (s === cur && focus) {
+        const f = edgeFrame(view);
+        const rest = standing(f, null);
+        standing(f, focus).forEach((m, i) => {
+          if (m.x !== rest[i].x || m.h !== rest[i].h) to.set(m.period, { dx: m.x - rest[i].x, dh: m.h - rest[i].h });
+        });
+      }
+      const next: Raised = new Map();
+      for (const period of new Set([...has.keys(), ...to.keys()])) {
+        const a = has.get(period) ?? { dx: 0, dh: 0 };
+        const b = to.get(period) ?? { dx: 0, dh: 0 };
+        const there = Math.abs(b.dx - a.dx) < 0.05 && Math.abs(b.dh - a.dh) < 0.05;
+        const at = there || part >= 1 ? b : { dx: a.dx + (b.dx - a.dx) * part, dh: a.dh + (b.dh - a.dh) * part };
+        if (at !== b) going = true;
+        if (at.dx || at.dh) next.set(period, at);
+      }
+      raised.set(s, next);
+    }
+    raisedAt = going ? now : 0;
+    return going;
+  }
+  /** A series' marks as they stand now. */
+  function standingNow(s: AnySeries, v: View): Standing[] {
+    const f = edgeFrame(v);
+    const has = raised.get(s);
+    const sizes = markSizes(opt.marks);
+    const marks = standAtRest(edgeMarksIn(s, v), f, sizes).map((m) => {
+      const r = has?.get(m.period);
+      return r ? { ...m, x: m.x + r.dx, h: m.h + r.dh } : m;
+    });
+    // and those half out of the frame (the camera is moving), faint, going out over their own periods
+    for (const p of edgeMarksOf(s)) {
+      const inside = Math.min(p + 1 - v.a, v.b - p);
+      if (inside <= 1e-9 || inside >= 1 - 1e-9) continue;
+      const own = middleOf(f, p);
+      marks.push({ period: p, own, rest: own, x: own, h: restHeight(f.cw, sizes) });
+    }
+    return marks;
+  }
+
+  /** The periods' labels and the marks on the edge: as drawTriangle draws them where marks are in the cells, each as strongly. */
+  function drawStanding(): void {
+    if (!W) return;
+    const ctx = octx;
+    const now = standingNow(cur, view);
+    const any = marksOf(cur).length > 0; // (of a series with none, the labels are where they always were)
+    if (!swap) {
+      drawPeriods(ctx, view, 1, any ? now : null);
+      drawOnEdge(ctx, now, view, 1, 0);
+      return;
+    }
+    const { out, into, drop } = swapAlphas();
+    const w = swap;
+    const was = standingNow(w.from, w.view);
+    const any0 = marksOf(w.from).length > 0;
+    const sameView = w.view.a === view.a && w.view.b === view.b;
+    if (sameView && any === any0) drawPeriods(ctx, view, 1, any ? [...was, ...now] : null);
+    else {
+      drawPeriods(ctx, w.view, out, any0 ? was : null);
+      drawPeriods(ctx, view, into, any ? now : null);
+    }
+    drawOnEdge(ctx, was, w.view, out, 0);
+    drawOnEdge(ctx, now, view, into, sameView ? 0 : drop); // (on the edge, wherever that is)
+  }
+  /** Marks on the edge: the lines of those moved aside first, then the marks, the tallest in front. */
+  function drawOnEdge(ctx: CanvasRenderingContext2D, marks: readonly Standing[], v: View, alpha: number, drop: number): void {
+    if (alpha <= 0 || !marks.length) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const m = v.b - v.a;
+    const cw = TW / m;
+    const top = TOP + drop;
+    const strength = (s: Standing) => alpha * clamp((fill * (Math.ceil(m) + 1 + 6)) / 6) * Math.min(1, s.period + 1 - v.a, v.b - s.period);
+    ctx.strokeStyle = paint.markLine;
+    ctx.lineWidth = 1;
+    for (const s of marks) {
+      const lift = liftOf(s, cw);
+      if (lift < 0.5) continue;
+      ctx.globalAlpha = strength(s);
+      ctx.beginPath();
+      ctx.moveTo(s.x, top - 1 - lift);
+      ctx.lineTo(s.own, top - 0.5);
+      ctx.stroke();
+    }
+    const own = ownShape();
+    for (const s of [...marks].sort((a, b) => a.h - b.h)) {
+      ctx.globalAlpha = strength(s);
+      const foot = top - 1 - liftOf(s, cw);
+      if (own) drawShape(ctx, own, s.x, foot, s.h);
+      else dot(ctx, s.x, foot - s.h / 2, s.h / 2.5); // (its ring is half its radius wide, half of that outside it)
+    }
+    ctx.globalAlpha = 1;
+  }
+  /** Where a tip's point belongs, `y` in the window: from over the edge marks stand on, at the edge, so that it is not over them. */
+  function underMarks(y: number): number {
+    if (!onEdge() || !marksOf(cur).length) return y;
+    return Math.max(y, tri.getBoundingClientRect().top + TOP);
+  }
+  /** A box of the window's and the marks come up by it, for a tip to stay clear of. */
+  function withMarks(box: Box): Box {
+    const at = onEdge() ? focusNow() : null;
+    if (!at) return box;
+    const r = tri.getBoundingClientRect();
+    const f = edgeFrame(view);
+    const low = restHeight(f.cw, markSizes(opt.marks));
+    const out = { ...box };
+    for (const m of standing(f, at)) {
+      if (m.h < low + 1) continue;
+      const half = (m.h * f.ratio) / 2;
+      out.top = Math.min(out.top, r.top + TOP - 2 - liftOf(m, f.cw) - m.h);
+      out.left = Math.min(out.left, r.left + m.x - half);
+      out.right = Math.max(out.right, r.left + m.x + half);
+    }
+    return out;
   }
 
   /** How long a stretch each row is, down the left side where there is room. */
@@ -1311,10 +1593,15 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
     ctx.stroke();
   }
 
+  /** What the pointer moves: what is pointed at, and the marks that come up by it. */
   function drawOverlay(): void {
+    octx.setTransform(1, 0, 0, 1, 0, 0);
+    octx.clearRect(0, 0, over.width, over.height);
+    drawPointed();
+    if (onEdge()) drawStanding();
+  }
+  function drawPointed(): void {
     const ctx = octx;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, over.width, over.height);
     // the cursor says a click opens: a stretch pointed at by the mouse, not all the periods shown
     st.classList.toggle('is-pointing', !!hover && !scrub && !move && !swap && fill >= 1 && !isWhole(hover));
     // or cuts the rows: a row's label, underlined
@@ -1396,10 +1683,14 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
       ctx.fillStyle = colorIn(cssIn(palettes, s), c);
       ctx.fillRect(x0, 0, x1 - x0 + 0.5, BAND);
     }
+    const own = ownShape();
     for (const y of marksOf(s)) {
       const x0 = bxOf(s, y);
       const x1 = bxOf(s, y + 1);
-      dot(ctx, (x0 + x1) / 2, BAND / 2, clamp((x1 - x0) * 0.28, 1.5, 3.5));
+      if (own) {
+        const h = clamp((x1 - x0) * 1.35, 7, BAND * 0.65);
+        drawShape(ctx, own, (x0 + x1) / 2, (BAND + h) / 2, h);
+      } else dot(ctx, (x0 + x1) / 2, BAND / 2, clamp((x1 - x0) * 0.28, 1.5, 3.5));
     }
     ctx.globalAlpha = 1;
   }
@@ -1603,10 +1894,12 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
       placeBrush();
       placeDepth();
     }
+    const raising = raiseMarks(now);
     drawOverlay();
     placeGhost();
     pointed();
     if (busy) schedule();
+    else if (raising) schedule(false);
   }
 
   /**
@@ -1699,6 +1992,8 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
     const fade = animate && !reduced();
     if (fade) stepsOf(cur); // the series going keeps its colours, to fade out in
     const was = { from: cur, view: { ...view }, sel: { ...sel } };
+    // (at once, marks come up stay so: a series renamed, under a mouse at rest, has nothing moving)
+    raised.set(next, fade ? new Map() : new Map(raised.get(cur)));
     cur = next;
     recolor = null; // a change of series takes over from a change of colours
     tri.setAttribute('aria-label', labels.name(cur));
@@ -1777,7 +2072,7 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
 
   function point(c: ICell | null, clientX: number, clientY: number, touch = false): void {
     hover = c;
-    if (c) showTip(c, 'pointer', clientX, clientY, 12);
+    if (c) showTip(c, 'pointer', clientX, underMarks(clientY), 12);
     else hideTip(touch ? 1500 : 0);
     schedule(false);
   }
@@ -1878,7 +2173,10 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
       }
       const c = pick(e.clientX, e.clientY, hover);
       if (!same(c, hover)) point(c, e.clientX, e.clientY);
-      else if (c) showTip(c, 'pointer', e.clientX, e.clientY, 12);
+      else if (c) {
+        showTip(c, 'pointer', e.clientX, underMarks(e.clientY), 12);
+        if (refocused()) schedule(false); // (down in the rows, over another period of the same stretch)
+      }
     },
     { passive: true, capture: true },
   );
@@ -1918,7 +2216,7 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
   let opened = -Infinity; // when a click last opened a stretch (isOwnClick)
   const fingerBox = (x: number, y: number): Box => ({ top: y - FINGER, bottom: y + FINGER, left: x - FINGER, right: x + FINGER });
   function startScrub(id: number, x: number, y: number): void {
-    scrub = { id };
+    scrub = { id, x };
     try {
       tri.setPointerCapture(id);
     } catch {
@@ -1929,8 +2227,9 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
     moveScrub(x, y);
   }
   function moveScrub(x: number, y: number): void {
+    if (scrub) scrub.x = x;
     hover = pick(x, y, hover);
-    if (hover) showTip(hover, 'hold', x, y, 8, fingerBox(x, y));
+    if (hover) showTip(hover, 'hold', x, y, 8, withMarks(fingerBox(x, y)));
     else hideTip();
     schedule(false);
   }
@@ -1944,7 +2243,7 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
     hover = null;
     if (keep && c) {
       touchPick = c;
-      showTip(c, 'tap', x, y, 8, fingerBox(x, y), 'tap');
+      showTip(c, 'tap', x, y, 8, withMarks(fingerBox(x, y)), 'tap');
       hideTip(2600);
     } else hideTip();
     schedule(false);
@@ -2005,7 +2304,7 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
       // a first tap shows the stretch; a second on the same one opens it
       touchPick = c;
       point(null, e.clientX, e.clientY, true);
-      showTip(c, 'tap', e.clientX, e.clientY, 12, undefined, 'tap');
+      showTip(c, 'tap', e.clientX, underMarks(e.clientY), 12, undefined, 'tap');
       hideTip(2600);
       schedule(false);
       return;
@@ -2099,7 +2398,8 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
       hideTip();
       return;
     }
-    showTip({ y, k: 0 }, 'timeline', e.clientX, e.clientY, 12);
+    // (with the triangle right under it, under the marks that come up there for this period)
+    showTip({ y, k: 0 }, 'timeline', e.clientX, funnelOn ? underMarks(e.clientY) : e.clientY, 12);
   }
   function leaveStrip(): void {
     if (stripHover === null) return;
@@ -2427,8 +2727,9 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
         rowHover = null;
         schedule(false);
       }
+      if (changed('marks')) draw = true;
       // the size and arrangement: drawn again if the layout moved (and the ticks, drawn or not, whatever it did)
-      if ((['maxHeight', 'align', 'inset', 'aspect', 'funnel', 'ticks'] as const).some(changed)) relayout(draw || changed('ticks'));
+      if ((['marks', 'maxHeight', 'align', 'inset', 'aspect', 'funnel', 'ticks'] as const).some(changed)) relayout(draw || changed('ticks'));
       else if (draw) schedule();
     },
     layout() {

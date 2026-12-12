@@ -134,6 +134,38 @@ by hand.
 - **On touch**, a finger held still then slid points the same way. Lifted after sliding, it leaves a
   first tap rather than opening.
 
+## Marks
+
+- **A mark's shape is the host's (0.6.0)**: path data in a box, with the line it stands on. The first host
+  wanted one picture for what it marks; the package ships only its dot. A picture of a host's own
+  would be the host's look as a default, and some shapes that mean "won" belong to someone.
+- **On the edge, not in the cells (0.6.0).** A period of a century-old series is 6 CSS pixels wide on a
+  laptop and 2.7 on a phone. No shape inside that can be read, and a mouse run along the edge at 60
+  pixels a second is over each for a tenth of a second. Standing on the edge, where the pointer runs
+  anyway and nothing else is drawn, marks can be larger than their cells, and near the pointer larger
+  still: at that speed each is at least 13 pixels tall for 1.2 seconds, on average over 25 marks among 120
+  periods (measured in Chromium, 2026-12-12).
+- **The period pointed at keeps its place; the others make way.** The other way, a lens that moves
+  everything with the pointer, would have put a mark over a period that isn't its own just where the
+  reader is looking. A mark moved aside has a line down to its own period.
+- **They follow the period pointed at, not the pointer.** So every way of pointing does the same, the
+  marks agree with the tip, and they are still while the pointer stays on one period.
+- **The room they may take is bounded**: twice as far as they come up, and the canvas. Without that, on a
+  phone with many marks, pointing at one period moved every mark along the edge. Where there isn't room
+  for all, the far ones give way before the near, and each side uses its own room. The one pointed at
+  always comes up in full: it is what the reader asked for.
+- **At rest they may overlap** (five in a row on a phone are 14 pixels). Spreading them at rest was
+  considered and left out: with no line, each would stand over a period that isn't its own. Pointed
+  at, they part.
+- **In the ink, rimmed in the page's colour**, where the dot is the other way about: a shape is read by
+  its outline, and the same shape small in the ink reads further than a ring around it.
+- **Drawn on the overlay**, with the periods' labels that make way for them, so that pointing never draws
+  the triangle again. All of them glide the same share of the way each frame, so that two that are clear
+  of one another where they were and where they are going are clear between. Once still, no frame is
+  asked for.
+- **Off by default**, with the dot as it was: standing marks move the periods' labels up, and without the
+  funnel make the band over the triangle taller.
+
 ## Kinds of series
 
 - **Categories are a series of their own kind** (`CategorySeries`), not a `place` read another way.

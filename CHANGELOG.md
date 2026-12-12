@@ -3,6 +3,31 @@
 Versions below 1.0 may change the API in a minor version. Each release's own notes, made from the
 pull requests merged since the last, are on GitHub (`PUBLISHING.md`).
 
+## 0.6.0 (2026-12-12)
+
+**Marks in a host's own shape, standing on the triangle's top edge, that come up near the period pointed
+at** (README, "Marks"; why, `docs/decisions.md`, "Marks"). A host that sets nothing has its dots, pixel
+for pixel as before.
+
+- **A new option, `marks`**: `{ shape, on, least, most, grown, near }`.
+  - `shape`: path data in a box, filled, stroked or both (`MarkShape`). It takes the dot's place on the
+    triangle and the timeline.
+  - `on: 'edge'`: the marks stand on the triangle's top edge, over their periods, where a shape can be
+    read however narrow the cells are. They come up around the period pointed at (by mouse, finger, keys
+    or on the timeline) and move aside for one another.
+  - The rest are sizes, in CSS pixels, with defaults in `MARKS`.
+- **`motion.marks`**: about how long they take to come up (120 ms). It is optional in the `Motion` type.
+- **New CSS properties**: `--elnascape-mark-stroke-width` (a shape's rim) and `--elnascape-mark-line` (the
+  line from a mark moved aside to its period). For a shape, `--elnascape-mark-fill` is the ink by default
+  and `--elnascape-mark-stroke` the surface, the other way about from the dot's.
+- **The `tip` event** keeps a tip off marks that have come up: its point is at the edge where the pointer is
+  over it, `around` takes them in, and `above` (new) is how high they are. Without marks on the edge it is
+  as before.
+- **`createTip(words, { mark })`**: a shape in the place of the dot before each of `lines`.
+- **`bandAbove(funnel, marks)`**, in `./core`: the band over the triangle before the scape is made. Without
+  the funnel, marks on the edge make it 35 pixels, where it was 20.
+- `checks/marks.js` checks it in a browser.
+
 ## 0.5.0 (2026-12-12)
 
 Palettes made for the page they are on (README, "The palettes"; why, `docs/decisions.md`, "Colours").

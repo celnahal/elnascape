@@ -90,7 +90,7 @@ const series = {
   first: 1895, // periods are numbered as you like, consecutively: years, games, bars
   last: 2025,
   place: (i, k) => myPlace(1895 + i, k), // the stretch of k + 1 periods from period first + i: 0..1, or null
-  marks: [{ period: 2024, strong: true }, 1917], // periods marked with a dot (a record, say)
+  marks: [{ period: 2024, strong: true }, 1917], // marked periods (a record, say): a dot each, or a shape of yours
   name: 'Contiguous US temperature',
 };
 
@@ -107,7 +107,7 @@ scape.on('point', ({ cell }) => writePlace(cell ?? scape.selection));
 |---|---|
 | `first`, `last` | The first and last period, inclusive. |
 | `place(i, k)` | The place of the stretch of `k + 1` periods from period `first + i`: 0 (last) to 1 (first), or `null` for a stretch with no place (drawn in the palette's `gap` colour). Asked once per cell, then cached for that series object until `placesChanged()`. |
-| `marks?` | Periods marked with a dot, as numbers or `{ period, strong? }`. |
+| `marks?` | Marked periods, as numbers or `{ period, strong? }`: a dot each, or as the `marks` option says (below, "Marks"). |
 | `name?` | For the triangle's accessible name. |
 
 How a place is worked out is up to the host: a rank among peers (`standing(rank, of)` turns one into
@@ -198,7 +198,8 @@ classes to them, and any children the host put there stay, after the scape's.
 | `look` | `DEFAULT_LOOK` | `{ palette, scale, shape, categories?, lines? }`: `'orange-grey-blue'` (the default) `\| 'red-blue' \| 'black-white-gold' \| 'red-white-blue' \| 'red-black-blue'` (below, "The palettes"; or a `Palette` of your own), `'linear' \| 'eleven'`, `'diamonds' \| 'bricks' \| 'hexagons'` (below, "Shapes"); a category series' colours, `'eight'` (the default) or a `CategoryPalette` of your own; lines between stretches that differ, `true` or a list of places (above, "Lines"). |
 | `theme` | `'auto'` | `'light' \| 'dark'`, the palette's colours to draw. `'auto'`: by the page behind the scape (`--elnascape-surface`). |
 | `aspect` | `ASPECT` (0.8) | The triangle's height over its width. |
-| `motion` | `MOTION` | `{ move, swap, recolor, fill, drop }`: how long the glide, a new series' fade, a crossfade and the first fill take (ms; 0 for none), and how far a new series settles (px). |
+| `marks` | dots | How the marked periods are drawn: `{ shape, on, least, most, grown, near }` (below, "Marks"). |
+| `motion` | `MOTION` | `{ move, swap, recolor, fill, drop, marks }`: how long the glide, a new series' fade, a crossfade and the first fill take (ms; 0 for none), how far a new series settles (px), and about how long marks on the edge take to come up. |
 | `reducedMotion` | the system's | `boolean`, or a function asked at each move. |
 | `funnel` | `'auto'` | The funnel between the timeline and the triangle: by default only where the timeline sits right above the triangle. |
 | `handleGap` | `HANDLE_GAP` (24) | The least room between the timeline's handles (CSS pixels), where the periods shown are slid (below, "The timeline"). |
@@ -209,7 +210,7 @@ classes to them, and any children the host put there stay, after the scape's.
 | `maxHeight` | none | The triangle's greatest height in CSS pixels. Otherwise it is as wide as its box. |
 | `align`, `inset` | `'center'`, `0` | Centre the triangle, or put it at the start, keeping `inset` pixels free for the rows' labels. |
 | `labels` | | `period(p, room?)`, `periodSpacing?(room)`, `tick(p)`, `row(length, whole, shown)`, `first`, `last`, `range`, `depth`, `name(series)`, `kind`. Every word the scape draws or gives a screen reader. |
-| `tip` | none | `createTip((cell, via, hint) => ({ title, text?, lines? }))`: the package's own tooltip, with your words for a stretch (`null` for none). The scape destroys it with itself. Without it, place your own from the `tip`/`tiphide` events. `createTip` is its own module, so a host that leaves it out doesn't bundle it. |
+| `tip` | none | `createTip((cell, via, hint) => ({ title, text?, lines? }))`: the package's own tooltip, with your words for a stretch (`null` for none). Each of `lines` has a mark's dot before it, or with `createTip(words, { mark })` a shape of yours. The scape destroys it with itself. Without it, place your own from the `tip`/`tiphide` events. `createTip` is its own module, so a host that leaves it out doesn't bundle it. |
 | `depthHandle` | `false` | The depth's handle on the triangle's right side, for the reader (below, "The depth"). Without it a host can still cut the rows with `setDepth`, from a control of its own. |
 | `rows` | the scape's own | Which rows are labelled down the triangle's left, by length: a list (`[5, 18, 25, 35]`), or `(shown, depth) => list`, asked at each draw. Exactly those, where they fit (below, "The depth"). |
 | `clickRows` | `false` | A click or tap on a row's label cuts the rows there; on the last row shown's, every row again. |
@@ -232,7 +233,7 @@ Events:
 | `select { a, b }` | The periods chosen changed, settled or not (a drag in progress). |
 | `point { cell, via }` | What is pointed at changed: the cell under the pointer, else the keyboard's cursor, else a first tap, else a period on the timeline. `null` when nothing is. |
 | `cursor { cell }` | The keyboard's cursor moved (for a screen-reader announcement). |
-| `tip { cell, via, x, y, gap, around?, hint? }` / `tiphide { delay }` | Where a tooltip belongs: `gap` pixels off the pointer, or for a finger over `around` (the box under it). `hint: 'tap'`: a first tap, which a second opens. |
+| `tip { cell, via, x, y, gap, around?, above?, hint? }` / `tiphide { delay }` | Where a tooltip belongs: `gap` pixels off the point `x`, `y`, or for a finger over `around` (the box under it). `above`: marks have come up by the point, and a tip that goes over it belongs over this height (below, "Marks"). `hint: 'tap'`: a first tap, which a second opens. |
 | `depth { depth, cause, step, done }` | The depth changed (`null`: every row). `done` is false while the reader drags its handle and true when it comes to rest, after its keys and after `setDepth`; `cause` `drag`, `key` or `api`; `step` true at the end of a drag that moved it. |
 
 `via` in `point` and `tip`: `pointer` (a mouse), `keyboard`, `tap` (a first tap), `hold` (a finger
@@ -261,6 +262,62 @@ shares a side with.
 Diamonds and bricks are the two ends of one family of hexagons: slant a brick's top and bottom all
 the way and it is a diamond. Shapes that leave gaps or need a second kind of tile (octagons, circles,
 triangles) are not offered: what shows in a gap stands for no stretch.
+
+### Marks
+
+A marked period (the series' `marks`) has a dot in its cell on the triangle's top row and on the
+timeline. The `marks` option gives it a shape of your own, and stands it on the triangle's top edge:
+
+```ts
+const star: MarkShape = {
+  box: 16, // how wide its box is, in the paths' units, with a little air
+  foot: 15, // the line it stands on, this far down the box
+  fill: 'M8 .3L9.6 4L13.7 4.4L10.7 7.2L11.5 11.2L8 9.1L4.5 11.2L5.3 7.2L2.3 4.4L6.4 4z', // filled
+  line: 'M8 8V14.2M4.2 14.2H11.8', // stroked
+  width: 1.6, // ... this wide
+};
+createScape(el, series, { marks: { shape: star, on: 'edge' } });
+```
+
+`fill` and `line` are an SVG path's `d`, either or both. The package ships no shape but its dot.
+
+| Field | Default | |
+|---|---|---|
+| `shape` | `'dot'` | The dot, or a `MarkShape`. On the timeline too, in its band. |
+| `on` | `'cells'` | `'cells'`: in the cells of the top row. `'edge'`: standing on the triangle's top edge, over their periods, and the periods' labels over them. |
+| `least`, `most` | 9, 15 | On the edge, a mark is as tall as a period is wide, within these (CSS pixels). |
+| `grown` | 26 | How tall the mark of the period pointed at comes up to be. `0`: they stay as they are. |
+| `near` | 80 | How far from the period pointed at the others still come up, less the further off they are; never further than 14% of the triangle's width. |
+
+The defaults are `MARKS`. `setOptions({ marks })` replaces the whole of it.
+
+**On the edge, marks can be read however narrow the periods are.** Of a series of 120 periods, a period
+is 7 pixels wide on a laptop and 3 on a phone, too small for any shape inside it. Near the period
+pointed at, the marks come up:
+
+- **The period pointed at keeps its place**: its own mark stands over it, or nothing does. The others
+  move aside only as far as they must to stand clear of one another, each with a thin line down to its
+  own period, and stay inside the canvas. Those far off don't move.
+- **Where there is no room for all of it** (many marks on a phone), the others come up less far off, and
+  the furthest overlap as they do at rest. The one pointed at always comes up in full.
+- **By every way of pointing**: the mouse on the top row or over it, within the `reach`; a finger held
+  and slid; the arrow keys; a period pointed at on the timeline. As the pointer goes down into the rows
+  they go back by degrees, from 14 pixels down to 36, so that a hand that slips a row doesn't lose them.
+- **Pointing is as it was**: the period is the one under the pointer, and the marks take no pointer
+  themselves.
+- **They glide**, about `motion.marks` ms behind the pointer (120), and with reduced motion change at
+  once. Once still, nothing is drawn. Zooming, a change of series and the first fill carry them along.
+
+A tip is kept off them: pointing from over the edge, or from the timeline above it, the `tip` event's
+point is at the edge; for a finger, its `around` takes in the marks come up; and `above` says how high
+they are, for a tip with no room under its point. `createTip` does all of that.
+
+The funnel's band has room for marks of the default sizes. Without the funnel, or for taller ones, the
+band over the triangle grows: `measure().top`, or before the scape is made `bandAbove(funnel, marks)`,
+in `./core`.
+
+Their colours are the ink with a rim of the page's colour, the other way about from the dot's
+(below, "Styling"). Thumbnails and the SVG draw no marks.
 
 ### The timeline
 
@@ -373,7 +430,7 @@ choice, down the triangle, beside the timeline's choice along it.
 The triangle is as wide as its box (or `maxHeight / aspect`), and the scape sets its box's height:
 `measure()` returns the band above the triangle (`top`: the funnel and labels), the room below it,
 the aspect and the size it took. A host that fits the scape to a window works from those (and
-the exported `ASPECT`, `FUNNEL`, `LABELS`, `BOTTOM`, `ROW_ROOM`), then sets `maxHeight`.
+the exported `ASPECT`, `FUNNEL`, `LABELS`, `BOTTOM`, `ROW_ROOM` and `bandAbove`), then sets `maxHeight`.
 
 #### Before the script
 
@@ -390,7 +447,8 @@ The stylesheet gives the timeline its height, and the stage, until the scape tak
 the room in `--elnascape-room`: a length, or a percentage of the box's width. The default,
 `calc(56px + 80%)`, is a triangle as wide as the box at the default aspect, with the funnel and labels
 above it and the room below. If your options size it otherwise (`aspect`, `maxHeight`, `inset`, or a
-timeline elsewhere, which leaves out the funnel: 26px of bands, not 56px), set it to match:
+timeline elsewhere, which leaves out the funnel: 26px of bands, not 56px, or 41px with marks on the
+edge), set it to match:
 
 ```css
 .my-page .elnascape-stage { --elnascape-room: calc(26px + 100%); } /* square cells, no funnel */
@@ -470,7 +528,9 @@ Set any of these on an element above the scape:
 | `--elnascape-axis` | ticks, the funnel's sides, the rows' marks | a mix of text and page |
 | `--elnascape-edge` | the line around the triangle | the axis |
 | `--elnascape-funnel` | the funnel's fill | a faint wash of the text's colour |
-| `--elnascape-mark-fill`, `--elnascape-mark-stroke` | a marked period's dot and its ring | the surface, the ink |
+| `--elnascape-mark-fill`, `--elnascape-mark-stroke` | a marked period's dot and its ring; a shape of your own and its rim | the surface, the ink; for a shape the ink, the surface |
+| `--elnascape-mark-stroke-width` | how wide a shape's rim is (`0` for none) | `1px` |
+| `--elnascape-mark-line` | the line from a mark that has moved aside down to its period | the lesser ink (`--elnascape-ink-3`) |
 | `--elnascape-below-depth` | how strongly the rows under a cut are drawn, 0 to 1 (`setDepth`) | `0.12` |
 | `--elnascape-below-depth-labels` | how strongly the rows' labels under a cut are drawn, 0 to 1 (`1`: as those above, and clickable with the rows gone) | `auto`: half, where the rows there are drawn |
 | `--elnascape-lines` | the look's lines between stretches that differ (`look.lines`) | the surface, as seams |
@@ -492,7 +552,7 @@ change.
 browser repaints a page's colours in the reader's system colours, but not what a canvas draws, so the
 scape does it for its canvases. Its frame takes the system's colours, whatever the `--elnascape-*`
 properties say, as the rest of the page does: ink, labels, axis, line and marks in the text's colour
-(`CanvasText`), the surface in the background's (`Canvas`), the ghost handle in `GrayText`, and the
+(`CanvasText`; the dot ringed in it, a shape rimmed in the other), the surface in the background's (`Canvas`), the ghost handle in `GrayText`, and the
 funnel is only its two sides. The lines between stretches are seams of
 `Canvas`. The cells keep their palette, since they are the data (as a legend's
 swatches keep theirs), and the palette's light or dark colours follow the system's background. The
@@ -604,6 +664,7 @@ two colours meet, but the diamonds' and hexagons' slanted sides in steps.
 ### The pure core (`@elnahal/elnascape/core`)
 
 Everything without a DOM: `cellIndex`, `cellCount`, `colorSteps`, `lookColors`, `lookCss`,
+`bandAbove` (the band over the triangle, for a host that works out its page first),
 `legendGradient` (a legend's CSS gradient for a look, so that a host's legend can't disagree with
 the picture), `gapOf` (a palette's colour for a hole, on a page), for categories `isCategorical`,
 `categorySteps`, `categoryColors` (a legend's colours),
@@ -633,13 +694,16 @@ says how); `checks/frames.js`, how long a picture and a glide take at 40 to 1,50
 `checks/old-new.js` compares the live canvases and thumbnails of two copies of `src` (an earlier one
 copied into `checks/out/`), frame by frame, through every animation. `checks/covered.js` moves a
 mouse over panels, a dialog and a popover laid over a scape and beside it, and says where it points.
+`checks/marks.js` points along marks on the edge by mouse, finger, keys and timeline, and measures what
+is drawn.
 `checks/slide.js` slides and resizes runs of 1 to 960 periods on the timeline, at a page's width and a
 phone's.
 `checks/pack.js` and
 `checks/svg-in-node.js` are run by Checks and Publish to npm.
 
 The demo (`demo/`) is a small host. `demo/samples.ts` makes series of the sample data
-(`samples/README.md`) with two ways of placing a stretch, and works as a template for any host.
+(`samples/README.md`) with two ways of placing a stretch, and works as a template for any host. Its
+Marks picker stands a star of its own (`demo/star.ts`) on the edge.
 `demo/categories.html` is a host of category series: invented kinds with fads, who leads every
 stretch, with lines, strength, thumbnails, the SVG and a legend from `categoryColors`.
 
