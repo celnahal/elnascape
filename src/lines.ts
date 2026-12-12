@@ -12,11 +12,22 @@ export type Point = readonly [number, number];
 /** A line from one point to another. */
 export type Segment = readonly [Point, Point];
 
+/** Two places closer than this are one: as far off as floating point puts a place worked out another way. */
+const HAIR = 1e-10;
+/**
+ * Whether a place is on the upper side of a level. One exactly on a level goes outward, away from the
+ * middle, on either side alike: 0.25 is under the level 0.25, 0.75 over the level 0.75. That is the rule
+ * the eleven steps' colours keep at their edges (scaleOf), so lines at STEP_EDGES run just where those
+ * colours change. (Until 0.4.0 a place on a level was over it on both sides, and under the middle the
+ * line ran on the wrong side of it.) The middle itself is over the level 0.5.
+ */
+const isPast = (p: number, level: number): boolean => (level < 0.5 ? p > level + HAIR : p >= level - HAIR);
+
 /**
  * Each cell's class for lines, row by row as cellIndex stores them, NONE for a stretch with no place
  * (or category); or null where the look draws no lines. A category series' class is its category
  * (any other, one), from its bytes (`steps`, categorySteps') if given; a place series' is how many of
- * the look's levels its place is at or above.
+ * the look's levels its place is past (isPast).
  */
 export function lineClasses(s: AnySeries, look: Look, steps?: Uint8Array): Uint8Array | null {
   const levels = lineLevels(look);
@@ -32,7 +43,7 @@ export function lineClasses(s: AnySeries, look: Look, steps?: Uint8Array): Uint8
       const p = s.place(i, k);
       if (p === null || p === undefined || Number.isNaN(p)) continue;
       let band = 0;
-      while (band < levels.length && p >= levels[band]) band++;
+      while (band < levels.length && isPast(p, levels[band])) band++;
       out[cellIndex(len, i, k)] = band;
     }
   }

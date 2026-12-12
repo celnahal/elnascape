@@ -19,6 +19,7 @@ import {
   colorIndex,
   colorSteps,
   encodeSmall,
+  gapOf,
   HEX_SLANT,
   hexagonAt,
   hexagonCorners,
@@ -27,12 +28,14 @@ import {
   lookCss,
   outlineOf,
   outlineUnder,
+  PALETTES,
   rgbHex,
   scaleOf,
   smallAt,
   standing,
   type CategoryPalette,
   type CategorySeries,
+  type Palette,
   type Series,
 } from '../src/core.ts';
 import { renderSvg } from '../src/svg.ts';
@@ -131,6 +134,36 @@ test('a palette of the host\'s own', () => {
   const mine = { light: { mid: '#ffffff', good: ['#00ff00'], bad: ['#ff0000'] }, dark: { mid: '#000000', good: ['#00ff00'], bad: ['#ff0000'] }, gap: '#0000ff' };
   const c = lookColors({ palette: mine }, 'light', 3).map(rgbHex);
   assert.deepEqual(c, ['#ff0000', '#ffffff', '#00ff00']);
+});
+
+test('a hole of its own for each page, or one for both', () => {
+  const each = { light: '#000000', dark: '#ffffff' };
+  const both = PALETTES['red-white-blue'];
+  const paged: Palette = { light: both.light, dark: PALETTES['red-black-blue'].dark, gap: each };
+  assert.equal(gapOf(paged, 'light'), '#000000');
+  assert.equal(gapOf(paged, 'dark'), '#ffffff');
+  for (const theme of ['light', 'dark'] as const) {
+    assert.equal(gapOf(both, theme), both.gap);
+    const css = lookCss({ ...DEFAULT_LOOK, palette: paged }, theme);
+    assert.equal(css.length, COLOR_STEPS + 1);
+    assert.equal(css[COLOR_STEPS], each[theme]);
+  }
+  // the same hole written both ways is the same picture, byte for byte
+  const s = series(1990, 1999, (i, k) => (i === 4 && k < 3 ? null : ((i * 7 + k * 3) % 10) / 9));
+  for (const colors of ['auto', 'light', 'dark'] as const) {
+    const twice = { ...both, gap: { light: both.gap, dark: both.gap } };
+    assert.equal(renderSvg(s, { colors, look: { ...DEFAULT_LOOK, palette: twice } }), renderSvg(s, { colors, look: { ...DEFAULT_LOOK, palette: 'red-white-blue' } }));
+  }
+  // an SVG: each page's hole as its fill, and with 'auto' the dark page's in the dark page's rule (the
+  // hole's class is the last, b31), even where nothing but the hole differs between the pages
+  const look = { ...DEFAULT_LOOK, palette: { ...both, gap: { light: '#123456', dark: '#abcdef' } } };
+  assert.match(renderSvg(s, { colors: 'light', look }), /fill="#123456"/);
+  assert.match(renderSvg(s, { colors: 'dark', look }), /fill="#abcdef"/);
+  assert.doesNotMatch(renderSvg(s, { colors: 'dark', look }), /#123456/);
+  const [light, dark] = renderSvg(s, { colors: 'auto', look }).match(/<style>(.*)<\/style>/)![1].split('@media (prefers-color-scheme:dark)');
+  assert.match(light, /\.b31\{fill:#123456\}/);
+  assert.match(dark, /\.b31\{fill:#abcdef\}/);
+  assert.doesNotMatch(dark, /#123456/);
 });
 
 test('colour steps: every cell asked once, none where no place', () => {
@@ -286,6 +319,19 @@ test('category colours: full at strength 1, the ground at 0, the gap last', () =
   assert.equal(categoryCss({ categories: two }, 'dark').length, 3 * STRENGTHS + 1);
   const many = Array.from({ length: MAX_CATEGORIES + 1 }, (_, i) => rgbHex([i * 10, 0, 0]));
   assert.throws(() => categoryCss({ categories: { light: { colors: many, other: '#777777', ground: '#eeeeee' }, dark: { colors: many, other: '#777777', ground: '#222222' }, gap: '#000000' } }, 'light'));
+});
+
+test('categories: a hole of its own for each page', () => {
+  const gap = { light: '#123456', dark: '#abcdef' };
+  const look = { ...DEFAULT_LOOK, categories: { ...CATEGORY_PALETTES.eight, gap } };
+  const s = cats(1, 4, (i, k) => (i === 1 && k === 0 ? null : (i + k) % 3));
+  for (const theme of ['light', 'dark'] as const) {
+    assert.equal(categoryColors(look, theme).gap, gap[theme]);
+    assert.equal(categoryCss(look, theme).at(-1), gap[theme]);
+    assert.ok(renderSvg(s, { look, colors: theme }).includes(`fill="${gap[theme]}"`));
+  }
+  const dark = renderSvg(s, { look, colors: 'auto' }).split('@media (prefers-color-scheme:dark)')[1];
+  assert.match(dark, /\{fill:#abcdef\}/);
 });
 
 test('looks compare their categories and lines', () => {

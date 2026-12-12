@@ -282,15 +282,21 @@ function hexagonOutline(points: [number, number][], a: number, b: number, rows: 
 //
 // A look is a scale (how a place becomes a point on the colours), a palette and a shape (how a stretch
 // is drawn). A palette is two arms of five colours around a middle, eleven colours in all, for a light
-// page and a dark one, and a colour for a stretch with no place (`gap`), chosen to read as an obvious
-// hole, as far from all eleven as can be. A white middle is the page itself on a light page and glares
-// on a dark one, a black middle the reverse; so every scape is ringed in a thin line (EDGE), and its
-// middle never melts into the page.
+// page and a dark one, and a colour for a stretch with no place (`gap`; one for both pages, or one for
+// each), chosen to read as an obvious hole, as far from all eleven as can be. A white middle is the page
+// itself on a light page and glares on a dark one, a black middle the reverse; so every scape is ringed
+// in a thin line (EDGE), and its middle never melts into the page.
 
 /** A two-sided palette's colours: the middle, then each arm outward from it to its end. */
 export type Ramp = { readonly mid: string; readonly good: readonly string[]; readonly bad: readonly string[] };
+/**
+ * A palette's colour for a stretch with nothing to show, a hole: one for both pages, or (since 0.4.0)
+ * one for each. A hole has to stand off the colours around it and off the page, and where a palette's
+ * middle is the page's own colour, no one colour does both on a light page and on a dark one.
+ */
+export type Gap = string | { readonly light: string; readonly dark: string };
 /** A palette: its colours on a light page and on a dark one, and its colour for a stretch with no place. */
-export type Palette = { readonly light: Ramp; readonly dark: Ramp; readonly gap: string };
+export type Palette = { readonly light: Ramp; readonly dark: Ramp; readonly gap: Gap };
 
 /**
  * Red–white–blue: ColorBrewer's RdBu in eleven classes (Cynthia Brewer, colorbrewer2.org, Apache
@@ -366,7 +372,7 @@ export type PaletteName = keyof typeof PALETTES;
  */
 export type CategoryRamp = { readonly colors: readonly string[]; readonly other: string; readonly ground: string };
 /** A category palette: its colours on a light page and on a dark one, and its colour for a stretch with none. */
-export type CategoryPalette = { readonly light: CategoryRamp; readonly dark: CategoryRamp; readonly gap: string };
+export type CategoryPalette = { readonly light: CategoryRamp; readonly dark: CategoryRamp; readonly gap: Gap };
 
 /** How many steps of strength a category is drawn in, from its ground (0) to its full colour. */
 export const STRENGTHS = 16;
@@ -384,7 +390,7 @@ export const MAX_CATEGORIES = 14;
  * ground; the ground is orange–grey–blue's middle grey, so that a category only a little ahead reads
  * as "neither" does there. A stretch with none is black.
  */
-const EIGHT: CategoryPalette = {
+const EIGHT: CategoryPalette & { readonly gap: string } = {
   light: {
     colors: ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'],
     other: '#b7b7b7',
@@ -465,6 +471,10 @@ export const categoriesOf = (look: Pick<Look, 'categories'>): CategoryPalette =>
   const c = look.categories ?? 'eight';
   return typeof c === 'string' ? CATEGORY_PALETTES[c] : c;
 };
+
+/** A palette's colour for a stretch with nothing to show, on one page (of either kind of palette). */
+export const gapOf = (palette: { readonly gap: Gap }, theme: Theme): string =>
+  typeof palette.gap === 'string' ? palette.gap : palette.gap[theme];
 
 /**
  * Where a look draws lines on a place series: the places it crosses, in order (true: the middle), or
@@ -602,7 +612,7 @@ export function colorSteps(s: Series, scale: Scale, steps = COLOR_STEPS): Uint8A
 
 /** A look's colours as CSS, each step's, then its palette's colour for a stretch with no place (at index `steps`). */
 export function lookCss(look: Look, theme: Theme, steps = COLOR_STEPS): string[] {
-  return [...lookColors(look, theme, steps).map(rgbCss), paletteOf(look).gap];
+  return [...lookColors(look, theme, steps).map(rgbCss), gapOf(paletteOf(look), theme)];
 }
 
 // ---------------------------------------------------------------------------------------- categories
@@ -648,12 +658,12 @@ const toward = (ground: string, color: string, t: number): RGB => labToRgb(along
 /**
  * A look's category colours on one page, at a strength (1, the default, their full colours; toward 0
  * paler, to the ground): for a host's legend. `colors` in the order of the categories' numbers, then
- * `other`; `gap` for a stretch with none.
+ * `other`; `gap` for a stretch with none, on that page.
  */
 export function categoryColors(look: Pick<Look, 'categories'>, theme: Theme, strength = 1): { colors: string[]; other: string; gap: string } {
   const r = rampOf(look, theme);
   const t = Math.min(1, Math.max(0, strength));
-  return { colors: r.colors.map((c) => rgbHex(toward(r.ground, c, t))), other: rgbHex(toward(r.ground, r.other, t)), gap: categoriesOf(look).gap };
+  return { colors: r.colors.map((c) => rgbHex(toward(r.ground, c, t))), other: rgbHex(toward(r.ground, r.other, t)), gap: gapOf(categoriesOf(look), theme) };
 }
 
 /** A look's category colours as CSS, for categorySteps' bytes: each slot at each strength, then the gap colour last. */
@@ -661,7 +671,7 @@ export function categoryCss(look: Pick<Look, 'categories'>, theme: Theme): strin
   const r = rampOf(look, theme);
   const out: string[] = [];
   for (const c of [...r.colors, r.other]) for (let j = 0; j < STRENGTHS; j++) out.push(rgbCss(toward(r.ground, c, j / (STRENGTHS - 1))));
-  out.push(categoriesOf(look).gap);
+  out.push(gapOf(categoriesOf(look), theme));
   return out;
 }
 

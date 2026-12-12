@@ -3,6 +3,25 @@
 Versions below 1.0 may change the API in a minor version. Each release's own notes, made from the
 pull requests merged since the last, are on GitHub (`PUBLISHING.md`).
 
+## 0.4.0 (2026-12-12)
+
+- **A hole may have a colour for each page.** `gap`, the colour of a stretch with no place (or no
+  category), takes `{ light, dark }` as well as one colour, in a `Palette` and in a `CategoryPalette`.
+  A hole that stands out on a light page can vanish on a dark one: black is 21 to 1 against white, and
+  1.2 to 1 against a near-black page. The live scape, thumbnails and the SVG draw the page's, and the
+  SVG's `'auto'` colours put the dark page's in its dark rule (README, "A palette of your own").
+  - `gapOf(palette, theme)`, in `./core`, gives a page's hole, for a legend's key. `categoryColors`
+    gives its page's.
+  - One colour still means the same hole on both pages, and draws as before. The package's own
+    palettes are unchanged.
+  - For TypeScript: `paletteOf(look).gap` and `categoriesOf(look).gap` are no longer always a string
+    (`Gap`); read them through `gapOf`. `PALETTES[name].gap` is a string as before.
+- **Lines run where the colours change.** A place exactly on one of `look.lines`' levels under the
+  middle fell on the wrong side of the line: with the scale `eleven` and lines at its steps' edges, it
+  took the outer step's colour and the inner step's side. It now goes outward, as its colour does and
+  as places over the middle already did. Lines at the middle (`lines: true`), over it, and between
+  categories are as before.
+
 ## 0.3.0 (2026-12-12)
 
 - **However few periods are chosen, they can be slid along the timeline.** Under about 35 pixels, the
