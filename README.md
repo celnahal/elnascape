@@ -152,7 +152,8 @@ first three (blue, orange, aqua) are, by every reader on either page, including 
 protanopia or deuteranopia; no four of the eight are. With more than three, draw the lines between
 them (`look.lines`), name the category in your tooltip or readout, and fold the rare ones into any
 other; past about eight, colours stop being told apart at all. A palette of the host's own is a
-`CategoryPalette`: `{ light: { colors, other, ground }, dark: { ... }, gap }`, at most 14 colours.
+`CategoryPalette`: `{ light: { colors, other, ground }, dark: { ... }, gap }`, at most 14 colours,
+its `gap` one colour or one for each page (below, "A palette of your own").
 
 For a legend, `categoryColors(look, theme, strength = 1)` gives `{ colors, other, gap }` as hex, at a
 strength (several strengths make a paler-to-full key). `scape.colorOf(cell)` gives a stretch's own.
@@ -167,6 +168,9 @@ series); the scape, thumbnails and SVG take `AnySeries`, either kind.
 - `true`: of a category series, where the category changes; of a place series, where the place
   crosses the middle (0.5: its two sides, which are two categories of a kind).
 - a list of places (`[0.25, 0.5, 0.75]`): of a place series, where the place crosses any of them.
+  A place exactly on one of them counts as past it, away from the middle, on either side alike: 0.25
+  is under the line at 0.25, 0.75 over the line at 0.75. The scale `eleven` keeps the same rule, so
+  lines at its steps' edges (`STEP_EDGES`, without its ends) run just where its colours change.
 
 A stretch with none differs from every other; there is no line along the triangle's own edge. The
 lines follow the cells exactly: steps where the cells are large, smooth to the eye where they are
@@ -512,6 +516,25 @@ nothing built in:
 .my-page .elnascape-label--period { font-weight: 600; }
 ```
 
+#### A palette of your own
+
+`look.palette` takes a `Palette` as well as a name: the middle's colour and each arm's, from the middle
+out, for a light page and for a dark one, and `gap`, the colour of a hole (a stretch with no place).
+
+```ts
+const palette: Palette = {
+  light: { mid: '#f7f7f7', good: ['#92c5de', '#2166ac'], bad: ['#f4a582', '#b2182b'] },
+  dark: { mid: '#0b0b0b', good: ['#255691', '#569df6'], bad: ['#8c342e', '#f06c61'] },
+  gap: { light: '#000000', dark: '#ffffff' }, // or one colour for both pages
+};
+```
+
+A hole has to stand off the colours around it and off the page. A colour that does both on a light
+page seldom does on a dark one (black is 21 to 1 against white, and 1.2 to 1 against a near-black
+page), so `gap` may be one colour for each page. The scape, thumbnails and the SVG (`colors:
+'auto'` too) draw the page's. For a legend's key, `gapOf(palette, theme)` gives the page's colour, of a
+`CategoryPalette` as well. The package's own palettes each have one `gap` for both pages.
+
 ### Thumbnails
 
 ```ts
@@ -561,7 +584,8 @@ two colours meet, but the diamonds' and hexagons' slanted sides in steps.
 
 Everything without a DOM: `cellIndex`, `cellCount`, `colorSteps`, `lookColors`, `lookCss`,
 `legendGradient` (a legend's CSS gradient for a look, so that a host's legend can't disagree with
-the picture), for categories `isCategorical`, `categorySteps`, `categoryColors` (a legend's colours),
+the picture), `gapOf` (a palette's colour for a hole, on a page), for categories `isCategorical`,
+`categorySteps`, `categoryColors` (a legend's colours),
 `categoryCss`, `CATEGORY_PALETTES`, and for either kind `stepsFor` and `cssFor` (a series' bytes and
 the colours they index, for a host that draws its own), `scaleOf`, `standing`, `encodeSmall`/`smallAt` (one character per small number, for
 hosts that pack their data), `outlineOf`/`outlineUnder` (the line around a triangle, whole or cut at

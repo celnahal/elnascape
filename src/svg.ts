@@ -26,6 +26,7 @@ import {
   categoryCount,
   categorySteps,
   colorSteps,
+  gapOf,
   isCategorical,
   lengthOf,
   lookColors,
@@ -244,7 +245,7 @@ export function renderSvg(series: AnySeries, options: SvgOptions = {}): string {
   if (id && !/^[A-Za-z][\w-]*$/.test(id)) throw new Error(`the id "${id}" must be a letter, then letters, digits, '-' and '_'`);
   const pre = id ? `${id}-` : '';
   const binColors = (theme: Theme): string[] => {
-    if (!cats) return [...lookColors(look, theme, BINS).map(rgbHex), paletteOf(look).gap];
+    if (!cats) return [...lookColors(look, theme, BINS).map(rgbHex), gapOf(paletteOf(look), theme)];
     const out: string[] = [];
     const at = Array.from({ length: SVG_STRENGTHS }, (_, j) => categoryColors(look, theme, j / (SVG_STRENGTHS - 1)));
     for (let slot = 0; slot <= count; slot++) for (const c of at) out.push(slot < count ? c.colors[slot] : c.other);

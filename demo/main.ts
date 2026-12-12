@@ -1,7 +1,7 @@
 // The demo: a host around the scape. It picks the measure, the area, the comparison and the look,
 // writes what is pointed at, and keeps a grid of thumbnails; the scape draws and is operated.
 
-import { createScape, createThumbnails, createTip, DEFAULT_LOOK, legendGradient, MOTION, paletteOf, PALETTES, SCALES, SHAPES, ASPECT, type Look, type PaletteName, type Scale, type Shape } from '../src/index.ts';
+import { createScape, createThumbnails, createTip, DEFAULT_LOOK, gapOf, legendGradient, MOTION, paletteOf, PALETTES, SCALES, SHAPES, ASPECT, type Look, type PaletteName, type Scale, type Shape } from '../src/index.ts';
 import { STYLED_OPTIONS } from './styled.ts';
 import { areaSeries, COMPARISONS, ENDS, MEASURES, meanWords, placeWords, yearLabels, type AreaSeries, type ClimateData, type Comparison, type Measure } from './samples.ts';
 
@@ -160,7 +160,7 @@ function setLook(next: Look): void {
   scape?.setLook(look);
   thumbs.setLook(look);
   $('ramp').style.background = legendGradient(look, theme());
-  $('gapkey').style.setProperty('--gap', paletteOf(look).gap);
+  $('gapkey').style.setProperty('--gap', gapOf(paletteOf(look), theme()));
   read();
 }
 

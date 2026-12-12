@@ -30,6 +30,15 @@ them can be revisited: change it in a pull request, and say so here.
 - **Three more palettes ship, named by their colours**: `red-white-blue` (ColorBrewer's RdBu),
   `red-black-blue` and `black-white-gold`. They came with the Seasonscape of the sports site, the
   package's first host.
+- **A hole's colour may differ by page (0.4.0).** A hole has to stand off the colours around it and off
+  the page. Measured for red and blue, with a near-white middle on a light page and a near-black one on
+  a dark page, no one colour does both: black is 1.17 to 1 against a near-black page, white is the
+  light page itself, a mid grey comes close to a colour of the scale, and the best a search found that
+  stands off both pages is a vivid blue, which would read as data. A colour for each page does.
+  - **One colour still means both pages**, so every palette already written draws as it did.
+  - **The package's own palettes keep one colour each for now.** Their black holes are faint on a dark
+    page (1.17 to 1 against `#14171b`). Changing that changes what hosts draw, so it belongs with a
+    look at the palettes themselves.
 - **The categories' default, `'eight'`,** is a validated categorical palette of eight in its own order.
   In a scape any two categories can touch, so every pair has to be told apart, not only neighbours in
   a list. Its first three are the only three that every reader tells apart pair by pair, on both
@@ -103,6 +112,10 @@ by hand.
   A host's code reads right, and `Series` stays as it was, so no host's types break. There is no
   switch for paling: a host leaves `strength` out, or reads its own flag inside it and calls
   `placesChanged()`.
+- **A place exactly on a line's level goes outward (0.4.0)**, away from the middle, on either side
+  alike, whatever the scale. The eleven steps' colours already did, so that a picture and the same one
+  turned round match. The lines counted it as over the level on both sides, so under the middle they
+  ran on the wrong side of it. Ranks fall on the steps' edges often: fourth of five is exactly 0.25.
 - **Lines between stretches are seams of the page by default.** Pale cells read better with lines in
   the ink; the README says how.
 

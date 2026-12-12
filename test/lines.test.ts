@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { joinSegments, lineClasses, lineSegments, type Point, type Segment } from '../src/lines.ts';
-import { DEFAULT_LOOK, NONE, SHAPES, STRENGTHS, cellIndex, hexagonAt, type CategorySeries, type Series, type Shape } from '../src/core.ts';
+import { DEFAULT_LOOK, NONE, SHAPES, STEP_EDGES, STRENGTHS, cellIndex, hexagonAt, scaleOf, standing, type CategorySeries, type Series, type Shape } from '../src/core.ts';
 
 /** The stretch (y, k) a point of the triangle is inside, for a shape: as the scape lays its cells out. */
 function cellAt(shape: Shape, [key, row]: Point): { y: number; k: number } {
@@ -110,4 +110,30 @@ test('line classes: a category series by its category, a place series by its lev
   assert.deepEqual([...quartiles], [0, 2, 3, 0, 2, NONE]);
   assert.equal(lineClasses(places, { ...DEFAULT_LOOK, lines: [] }), null);
   assert.equal(lineClasses(places, { ...DEFAULT_LOOK, lines: false }), null);
+});
+
+test('a place exactly on a level goes outward, away from the middle, on either side alike', () => {
+  const classOf = (p: number, lines: readonly number[]) => lineClasses({ first: 1, last: 1, place: () => p }, { ...DEFAULT_LOOK, lines })![0];
+  assert.equal(classOf(0.25, [0.25, 0.5, 0.75]), 0); // under the lower line, with the last
+  assert.equal(classOf(0.26, [0.25, 0.5, 0.75]), 1);
+  assert.equal(classOf(0.74, [0.25, 0.5, 0.75]), 2);
+  assert.equal(classOf(0.75, [0.25, 0.5, 0.75]), 3); // over the upper, with the first
+  assert.equal(classOf(0.5, [0.5]), 1); // the middle itself, as before
+  // a picture turned round (each place from the other end) has its lines in the same places
+  for (const p of [0, 0.1, 0.25, 0.3, 0.45, 0.55, 0.7, 0.75, 0.9, 1]) assert.equal(classOf(p, [0.25, 0.75]), 2 - classOf(1 - p, [0.25, 0.75]));
+});
+
+test("lines at the eleven steps' edges run just where the eleven colours change", () => {
+  const look = { ...DEFAULT_LOOK, scale: 'eleven', lines: STEP_EDGES.slice(1, -1) } as const;
+  // every rank among 2 to 200, worked out as a host would, many of them exactly on an edge
+  let onEdge = 0;
+  for (let of = 2; of <= 200; of++) {
+    const places = Array.from({ length: of }, (_, r) => standing(r + 1, of));
+    const c = lineClasses({ first: 1, last: of, place: (i, k) => (k === 0 ? places[i] : null) }, look)!;
+    places.forEach((p, i) => {
+      assert.equal(c[i], Math.round(5 * scaleOf('eleven', p)) + 5, `rank ${i + 1} of ${of}, place ${p}`);
+      if (STEP_EDGES.slice(1, -1).some((e) => Math.abs(e - p) < 1e-9)) onEdge++;
+    });
+  }
+  assert.ok(onEdge > 100, `${onEdge} places on an edge`);
 });
