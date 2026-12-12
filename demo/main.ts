@@ -1,9 +1,10 @@
 // The demo: a host around the scape. It picks the measure, the area, the comparison and the look,
 // writes what is pointed at, and keeps a grid of thumbnails; the scape draws and is operated.
 
-import { createScape, createThumbnails, createTip, DEFAULT_LOOK, gapOf, legendGradient, MOTION, paletteOf, PALETTES, SCALES, SHAPES, ASPECT, type Look, type PaletteName, type Scale, type Shape } from '../src/index.ts';
+import { createScape, createThumbnails, createTip, DEFAULT_LOOK, gapOf, legendGradient, MOTION, paletteOf, PALETTES, SCALES, SHAPES, ASPECT, type Look, type MarkOptions, type PaletteName, type Scale, type Shape } from '../src/index.ts';
 import { STYLED_OPTIONS } from './styled.ts';
-import { areaSeries, COMPARISONS, ENDS, MEASURES, meanWords, placeWords, yearLabels, type AreaSeries, type ClimateData, type Comparison, type Measure } from './samples.ts';
+import { STAR } from './star.ts';
+import { areaSeries, COMPARISONS, ENDS, MARKED, MEASURES, meanWords, placeWords, yearLabels, type AreaSeries, type ClimateData, type Comparison, type Marked, type Measure } from './samples.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const DATA = '../samples/nclimdiv.json';
@@ -24,8 +25,18 @@ const depthSel = $<HTMLSelectElement>('depth');
 const readerSel = $<HTMLSelectElement>('reader');
 const allBtn = $<HTMLButtonElement>('all');
 const arriveSel = $<HTMLSelectElement>('arrive');
+const marksSel = $<HTMLSelectElement>('marks');
+const markedSel = $<HTMLSelectElement>('marked');
+/** How the marked years are drawn, as the Marks picker says: the package's dots, or this host's own star; in the cells or on the edge. */
+const MARK_STYLES: Record<string, MarkOptions | undefined> = {
+  '': undefined,
+  edge: { shape: STAR, on: 'edge' },
+  'dots-edge': { on: 'edge' },
+  cells: { shape: STAR },
+};
 fill(measureSel, Object.entries(MEASURES) as [string, string][]);
 fill(cmpSel, Object.entries(COMPARISONS) as [string, string][]);
+fill(markedSel, Object.entries(MARKED) as [string, string][]);
 fill(palSel, Object.keys(PALETTES).map((p) => [p, p]));
 fill(scaleSel, SCALES.map((s) => [s, s]));
 fill(shapeSel, SHAPES.map((s) => [s, s]));
@@ -63,7 +74,7 @@ const sorted = () => [...series].sort((x, y) => ORDER[x.area.kind] - ORDER[y.are
 
 function useMeasure(next: Measure): void {
   measure = next;
-  series = data.areas.map((_, i) => areaSeries(data, i, measure, () => comparison));
+  series = data.areas.map((_, i) => areaSeries(data, i, measure, () => comparison, markedSel.value as Marked));
   fill(areaSel, sorted().map((s) => [s.area.code, s.area.kind === 'region' ? `${s.area.name} (region)` : s.area.name]));
   const [low, high] = ENDS[measure];
   $('low').textContent = low;
@@ -89,11 +100,23 @@ function read(): void {
   $('swatch').style.background = scape.colorOf({ a, b }) ?? 'transparent';
 }
 
+/** The scape's tooltip: the words for a stretch, and, for a marked year, that it is, after the mark's own shape. */
+const tipNow = () =>
+  createTip(
+    (cell) => {
+      const s = current();
+      const marked = cell.a === cell.b && s.marks!.some((m) => (typeof m === 'number' ? m : m.period) === cell.a);
+      const among = markedSel.value === 'ten' ? `One of the ten ${measure === 'temperature' ? 'warmest' : 'wettest'}` : 'A record year';
+      return { title: placeWords(s, cell.a, cell.b, comparison), text: `${years(cell.a, cell.b)}: ${meanWords(s, cell.a, cell.b)}`, lines: marked ? [among] : [] };
+    },
+    { mark: MARK_STYLES[marksSel.value]?.shape === STAR ? STAR : undefined },
+  );
+
 function showArea(s: AreaSeries, a?: number, b?: number): void {
   areaSel.value = s.area.code;
   $('name').textContent = s.area.name;
   const { what } = data.elements[measure];
-  $('names').textContent = `${MEASURES[measure]}: the ${what}. Dots: the record years.`;
+  $('names').textContent = `${MEASURES[measure]}: the ${what}. Marks: ${markedSel.value === 'ten' ? `the ten ${measure === 'temperature' ? 'warmest' : 'wettest'} years` : 'the record years'}.`;
   for (const li of $('grid').children) (li.firstElementChild as HTMLElement).setAttribute('aria-current', String((li as HTMLElement).dataset.code === s.area.code));
   if (!scape) {
     scape = createScape($('scape'), s, {
@@ -102,11 +125,8 @@ function showArea(s: AreaSeries, a?: number, b?: number): void {
       // the reader's own depth: off unless a host turns it on (the Reader's depth picker)
       depthHandle: !!readerSel.value,
       clickRows: !!readerSel.value,
-      tip: createTip((cell) => ({
-        title: placeWords(current(), cell.a, cell.b, comparison),
-        text: years(cell.a, cell.b),
-        lines: [meanWords(current(), cell.a, cell.b)],
-      })),
+      marks: MARK_STYLES[marksSel.value],
+      tip: tipNow(),
     });
     scape.on('settle', (e) => {
       log(`settle ${e.a}-${e.b} ${e.cause}${e.step ? ' (a step)' : ''}`);
@@ -192,6 +212,14 @@ cmpSel.addEventListener('change', () => {
 for (const sel of [palSel, scaleSel, shapeSel, linesSel]) {
   sel.addEventListener('change', () => setLook({ palette: palSel.value as PaletteName, scale: scaleSel.value as Scale, shape: shapeSel.value as Shape, lines: linesOf() }));
 }
+// how marked years are drawn, and which are
+marksSel.addEventListener('change', () => scape?.setOptions({ marks: MARK_STYLES[marksSel.value], tip: tipNow() }));
+markedSel.addEventListener('change', () => {
+  const { code } = current().area;
+  const { a, b } = scape!.selection;
+  useMeasure(measure);
+  showArea(series.find((s) => s.area.code === code)!, a, b);
+});
 allBtn.addEventListener('click', () => scape?.showAll());
 // The area shown under another name, with the same places and years: a new series for the scape,
 // given at once, since its picture is the same

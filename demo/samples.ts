@@ -19,12 +19,15 @@ export type ClimateData = {
 /** Whom a stretch is compared with: every stretch as long in the area's own history (the default), or the 48 states over the same years. */
 export type Comparison = 'own' | 'states';
 export const COMPARISONS: Record<Comparison, string> = { own: 'Its own history', states: 'The 48 states, the same years' };
+/** Which years are marked: the two records, or the ten warmest (or wettest), many of them in a row. */
+export type Marked = 'records' | 'ten';
+export const MARKED: Record<Marked, string> = { records: 'the two records', ten: 'the ten warmest or wettest' };
 export const MEASURES: Record<Measure, string> = { temperature: 'Temperature', precipitation: 'Precipitation' };
 
 /** The legend's words, from place 0 to place 1. Warm and dry are the palette's orange end; cold and wet its blue. */
 export const ENDS: Record<Measure, [string, string]> = { temperature: ['Warmer', 'Colder'], precipitation: ['Drier', 'Wetter'] };
 
-/** An area as a series of one measure, placed by whichever comparison `cmp()` says when the scape asks. */
+/** An area as a series of one measure, placed by whichever comparison `cmp()` says when the scape asks, its years marked as `marked` says. */
 export type AreaSeries = Series & { area: Area; measure: Measure; data: ClimateData; mean(a: number, b: number): number };
 
 /** Running sums of a list, for a stretch's mean in constant time. */
@@ -49,7 +52,7 @@ function allSums(data: ClimateData): Record<Measure, Float64Array[]> {
   return c;
 }
 
-export function areaSeries(data: ClimateData, index: number, measure: Measure, cmp: () => Comparison): AreaSeries {
+export function areaSeries(data: ClimateData, index: number, measure: Measure, cmp: () => Comparison, marked: Marked = 'records'): AreaSeries {
   const area = data.areas[index];
   const sums = allSums(data)[measure];
   const own = sums[index];
@@ -74,11 +77,18 @@ export function areaSeries(data: ClimateData, index: number, measure: Measure, c
     name: area.name,
     first: data.first,
     last: data.last,
-    // the record years: the warmest or wettest a strong dot, the coldest or driest a plain one
-    marks: [
-      { period: data.first + area[measure].indexOf(Math.max(...area[measure])), strong: true },
-      { period: data.first + area[measure].indexOf(Math.min(...area[measure])) },
-    ],
+    // the record years: the warmest or wettest a strong mark, the coldest or driest a plain one; or the ten highest
+    marks:
+      marked === 'ten'
+        ? area[measure]
+            .map((v, i) => [v, data.first + i])
+            .sort((x, y) => y[0] - x[0])
+            .slice(0, 10)
+            .map(([, period]) => period)
+        : [
+            { period: data.first + area[measure].indexOf(Math.max(...area[measure])), strong: true },
+            { period: data.first + area[measure].indexOf(Math.min(...area[measure])) },
+          ],
     mean: (a, b) => (own[b - data.first + 1] - own[a - data.first]) / (b - a + 1),
     place(i, k) {
       const x = (own[i + k + 1] - own[i]) / (k + 1);

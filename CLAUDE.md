@@ -58,6 +58,7 @@ the owner to pass on, never changed there from here.
 - For a change to pointing, `checks/covered.js` (what lies over the scape, and that the edges still
   reach where nothing does). For a change to the timeline, `checks/slide.js` (that however few periods
   are chosen, they can be slid as well as resized).
+- For a change to the marks, `checks/marks.js` (on the edge, by every way of pointing).
 - For a change of series, `checks/at-once.js`. For a change to how cells are drawn,
   `checks/old-new.js` (`main`'s `src`, copied into `checks/out/old/src`, against this one's, frame by
   frame) and `checks/frames.js` (frame times, at 40 to 1,500 periods). Each file's header says how.

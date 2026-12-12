@@ -22,7 +22,7 @@ interface SeriesBase {
   /** The first and last period, inclusive. */
   readonly first: number;
   readonly last: number;
-  /** Periods marked with a dot on the top row and the timeline (a title won, say). */
+  /** Periods marked on the top row and the timeline (a title won, say): with a dot, or as the scape's `marks` option says. */
   readonly marks?: ReadonlyArray<number | Mark>;
   /** A name for the series, for its accessible label (the host's `labels.name` may say more). */
   readonly name?: string;
@@ -121,6 +121,70 @@ export const LABELS = 20;
 export const BOTTOM = 6;
 /** The room the rows' labels ("10 periods") want on the triangle's left, where it is not centred. */
 export const ROW_ROOM = 60;
+
+// --------------------------------------------------------------------------------------------- marks
+
+/**
+ * A marked period's shape, a host's own: path data (an SVG path's `d`) in a box whose top left corner
+ * is 0, 0, standing on a line across it. The middle of the box goes over the middle of the period.
+ */
+export type MarkShape = {
+  /** How wide the box is, in the paths' units: the room the mark takes beside another, so a little more than is drawn. */
+  readonly box: number;
+  /** The line it stands on, this far down from the box's top. A mark's height is from the top to here. */
+  readonly foot: number;
+  /** Filled. */
+  readonly fill?: string;
+  /** Stroked, `width` wide, in the same colour. */
+  readonly line?: string;
+  /** Default 1. */
+  readonly width?: number;
+};
+
+/** How the live scape draws the marked periods (its `marks` option). Heights and distances in CSS pixels. */
+export type MarkOptions = {
+  /** The package's dot (the default), or a shape of the host's own. The timeline's marks take it too. */
+  readonly shape?: 'dot' | MarkShape;
+  /**
+   * Where they are on the triangle: in their periods' cells along its top row (the default), or standing on its
+   * top edge, over them, where they come up near the period pointed at.
+   */
+  readonly on?: 'cells' | 'edge';
+  /** On the edge, as tall as a period is wide, but no less than this ... */
+  readonly least?: number;
+  /** ... and no more than this. */
+  readonly most?: number;
+  /** On the edge, how tall the mark of the period pointed at comes up to be. 0: they stay as they are. */
+  readonly grown?: number;
+  /** On the edge, how far from the period pointed at the others still come up, the less the further; at most NEAR_SHARE of the triangle's width. */
+  readonly near?: number;
+};
+
+/** The marks' heights on the edge, and how far they come up, unless told otherwise (CSS px). */
+export const MARKS = { least: 9, most: 15, grown: 26, near: 80 } as const;
+/** The most of the triangle's width the marks come up over, either side of the period pointed at. */
+export const NEAR_SHARE = 0.14;
+/** How far over the edge a mark that has moved aside stands, for the line down to its own period (CSS px). */
+export const MARK_LIFT = 5;
+
+export type MarkSizes = { least: number; most: number; grown: number; near: number };
+/** The marks' sizes, whole: the host's, else the package's own. */
+export function markSizes(o: MarkOptions = {}): MarkSizes {
+  const size = (v: number | undefined, otherwise: number) => (v !== undefined && Number.isFinite(v) ? Math.max(0, v) : otherwise);
+  const least = size(o.least, MARKS.least);
+  return { least, most: Math.max(least, size(o.most, MARKS.most)), grown: size(o.grown, MARKS.grown), near: size(o.near, MARKS.near) };
+}
+
+/**
+ * The band above the triangle (`measure().top`), for a host that works out its page before the scape is
+ * made: the period labels, the funnel where there is one, and room for marks that stand on the edge.
+ */
+export function bandAbove(funnel: boolean, marks?: MarkOptions): number {
+  const band = funnel ? FUNNEL + LABELS : LABELS;
+  if (marks?.on !== 'edge') return band;
+  const { most, grown } = markSizes(marks);
+  return Math.ceil(Math.max(band, LABELS + most, Math.max(most, grown) + MARK_LIFT + 3));
+}
 
 /**
  * The line around a triangle, as points [key, row] around it from its top left corner. The key is

@@ -13,8 +13,13 @@
     --elnascape-axis         ticks, the funnel's sides, the rows' marks
     --elnascape-edge         the line around the triangle (default: the axis)
     --elnascape-funnel       the funnel's fill
-    --elnascape-mark-fill    a marked period's dot (default: the surface)
-    --elnascape-mark-stroke  its ring (default: the ink)
+    --elnascape-mark-fill    a marked period's dot (default: the surface), or the host's own shape
+                             (the marks option; default: the ink)
+    --elnascape-mark-stroke  the dot's ring (default: the ink), or the rim around a shape (default:
+                             the surface)
+    --elnascape-mark-stroke-width  how wide a shape's rim is, in CSS pixels (default 1px; 0 for none)
+    --elnascape-mark-line    the line from a mark that has moved aside on the triangle's edge down to
+                             its own period (default: the lesser ink)
     --elnascape-below-depth  how strongly the rows under a cut are drawn (setDepth): 0 to 1, 0 for not
                              at all (default 0.12)
     --elnascape-below-depth-labels  how strongly the rows' labels under a cut are drawn: 0 to 1, 1 as
@@ -53,6 +58,10 @@
   --_funnel: var(--elnascape-funnel, color-mix(in srgb, currentColor 6%, transparent));
   --_mark-fill: var(--elnascape-mark-fill, var(--_surface));
   --_mark-stroke: var(--elnascape-mark-stroke, var(--_ink));
+  --_shape-fill: var(--elnascape-mark-fill, var(--_ink));
+  --_shape-stroke: var(--elnascape-mark-stroke, var(--_surface));
+  --_shape-stroke-width: var(--elnascape-mark-stroke-width, 1px);
+  --_mark-line: var(--elnascape-mark-line, var(--_ink-3));
   --_below-depth: var(--elnascape-below-depth, 0.12);
   --_below-depth-labels: var(--elnascape-below-depth-labels, auto);
   --_lines: var(--elnascape-lines, var(--_surface));
@@ -397,6 +406,21 @@
   background: var(--_mark-fill);
   box-shadow: 0 0 0 1.5px var(--_mark-stroke);
 }
+/* the host's own shape in the dot's place (createTip's `mark`) */
+.elnascape-tip__mark {
+  flex: none;
+  width: auto;
+  height: 1em;
+  overflow: visible;
+  fill: var(--_shape-fill);
+  stroke: var(--_shape-fill);
+}
+.elnascape-tip__rim {
+  fill: none;
+  stroke: var(--_shape-stroke);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 
 /*
   Forced colours (Windows' high contrast; a browser told to use the reader's colours). The browser
@@ -420,6 +444,9 @@
     --_funnel: transparent;
     --_mark-fill: Canvas;
     --_mark-stroke: CanvasText;
+    --_shape-fill: CanvasText;
+    --_shape-stroke: Canvas;
+    --_mark-line: CanvasText;
     --_lines: Canvas;
   }
   .elnascape-label {
@@ -430,7 +457,8 @@
   .elnascape-mark,
   .elnascape-ghost,
   .elnascape-depth,
-  .elnascape-tip__dot {
+  .elnascape-tip__dot,
+  .elnascape-tip__mark {
     forced-color-adjust: none;
   }
   /* (a box shadow is dropped in forced colours: the tooltip's line is a border there) */
