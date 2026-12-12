@@ -53,10 +53,11 @@ It comes in three parts, all framework-free:
 
 - **The live scape** (`createScape`): a timeline of the series above its triangle. Drag the
   timeline's handles (or its band) to choose a run of periods and the triangle zooms so that the
-  stretches inside fill it, joined to the timeline by a funnel. Click a cell to open its stretch.
+  stretches inside fill it, joined to the timeline by a funnel. However short the run, it can be
+  slid as well as resized (below, "The timeline"). Click a cell to open its stretch.
   The triangle's edges hold the pointer, so a hand can run along the top or up a side without
   falling off, however small the cells (below, "Pointing"). Arrow keys, Enter and Escape work on the
-  triangle, and arrows, Page Up/Down, Home and End on the handles. A handle on the triangle's right
+  triangle, and arrows, Page Up/Down, Home and End on the handles and the band. A handle on the triangle's right
   side cuts its rows at a depth: drag it up, and only the stretches up to that many periods stay
   (below, "The depth"). Every change animates unless the reader prefers reduced motion, or the
   host asks for it at once.
@@ -196,13 +197,14 @@ classes to them, and any children the host put there stay, after the scape's.
 | `motion` | `MOTION` | `{ move, swap, recolor, fill, drop }`: how long the glide, a new series' fade, a crossfade and the first fill take (ms; 0 for none), and how far a new series settles (px). |
 | `reducedMotion` | the system's | `boolean`, or a function asked at each move. |
 | `funnel` | `'auto'` | The funnel between the timeline and the triangle: by default only where the timeline sits right above the triangle. |
+| `handleGap` | `HANDLE_GAP` (24) | The least room between the timeline's handles (CSS pixels), where the periods shown are slid (below, "The timeline"). |
 | `ticks` | `true` | Labels under the timeline. |
 | `fillIn` | `true` | Fill in from the top row down the first time 35% of the triangle is in view. |
 | `reach` | `REACH` (40) | How far outside the triangle (CSS pixels) the pointer still points at its edge. 0 for only inside. |
 | `hold` | `HOLD` (3) | How far past its border (CSS pixels, at most nearly half a cell) the pointer goes before the stretch pointed at lets go. 0 for none. |
 | `maxHeight` | none | The triangle's greatest height in CSS pixels. Otherwise it is as wide as its box. |
 | `align`, `inset` | `'center'`, `0` | Centre the triangle, or put it at the start, keeping `inset` pixels free for the rows' labels. |
-| `labels` | | `period(p, room?)`, `periodSpacing?(room)`, `tick(p)`, `row(length, whole, shown)`, `first`, `last`, `depth`, `name(series)`, `kind`. Every word the scape draws or gives a screen reader. |
+| `labels` | | `period(p, room?)`, `periodSpacing?(room)`, `tick(p)`, `row(length, whole, shown)`, `first`, `last`, `range`, `depth`, `name(series)`, `kind`. Every word the scape draws or gives a screen reader. |
 | `tip` | none | `createTip((cell, via, hint) => ({ title, text?, lines? }))`: the package's own tooltip, with your words for a stretch (`null` for none). The scape destroys it with itself. Without it, place your own from the `tip`/`tiphide` events. `createTip` is its own module, so a host that leaves it out doesn't bundle it. |
 | `depthHandle` | `false` | The depth's handle on the triangle's right side, for the reader (below, "The depth"). Without it a host can still cut the rows with `setDepth`, from a control of its own. |
 | `rows` | the scape's own | Which rows are labelled down the triangle's left, by length: a list (`[5, 18, 25, 35]`), or `(shown, depth) => list`, asked at each draw. Exactly those, where they fit (below, "The depth"). |
@@ -255,6 +257,28 @@ shares a side with.
 Diamonds and bricks are the two ends of one family of hexagons: slant a brick's top and bottom all
 the way and it is a diamond. Shapes that leave gaps or need a second kind of tile (octagons, circles,
 triangles) are not offered: what shows in a gap stands for no stretch.
+
+### The timeline
+
+The handles resize the periods shown; the band between them slides them, as many as they are. A
+short run can be narrower than a handle (a year of 130 years of months is 5 pixels of 620), so the
+handles never come nearer to each other than `handleGap`. Where the run is narrower, they stand
+either side of it, the band between them still slides it, and the part of the timeline clear of the
+shades is what is chosen. As the run widens the handles come back to its ends.
+
+The dates over the timeline drag too: each the end it names, and where a run is short and they are
+written as one ("1955 to 1957"), the run. For dates that are only words:
+
+```css
+.my-page .elnascape-tag { pointer-events: none; }
+```
+
+Dragging an end starts from where it is, wherever it was taken hold of, and the end is under the
+pointer before long.
+
+By keys, the band (`labels.range`, "Periods shown") slides the run: the arrows by one period, Page Up
+and Down by ten, Home and End to either end of the series. Tab stops on it only while there is
+somewhere to slide, so not while every period is shown.
 
 ### Pointing
 
@@ -453,7 +477,8 @@ Set any of these on an element above the scape:
 The canvas's words are styled with ordinary CSS rules, for font and colour:
 `.elnascape-label--period` (the periods over the triangle), `.elnascape-label--row` (the rows'
 lengths), `.elnascape-label--tick` (under the timeline). The canvas reads them through hidden
-stand-ins. The tags over the timeline (`.elnascape-tag`) take the page's line height. The rest has
+stand-ins. The tags over the timeline (`.elnascape-tag`) take the page's line height, and have a faint
+wash of the ink behind them under the mouse (`.elnascape-tag::before`). The rest has
 stable class names (`.elnascape-timeline`, `.elnascape-band`,
 `.elnascape-handle`, `.elnascape-stage`, `.elnascape-overlay`, `.elnascape-depth` and its
 `.elnascape-depth-tag`, ...). Call `refreshTheme()` after a
@@ -563,6 +588,8 @@ says how); `checks/frames.js`, how long a picture and a glide take at 40 to 1,50
 `checks/old-new.js` compares the live canvases and thumbnails of two copies of `src` (an earlier one
 copied into `checks/out/`), frame by frame, through every animation. `checks/covered.js` moves a
 mouse over panels, a dialog and a popover laid over a scape and beside it, and says where it points.
+`checks/slide.js` slides and resizes runs of 1 to 960 periods on the timeline, at a page's width and a
+phone's.
 `checks/pack.js` and
 `checks/svg-in-node.js` are run by Checks and Publish to npm.
 

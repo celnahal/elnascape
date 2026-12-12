@@ -37,6 +37,30 @@ them can be revisited: change it in a pull request, and say so here.
   `#5e5e5e` dark), so colours never repeat by accident. The ground that a weak lead pales to is
   orange–grey–blue's middle grey.
 
+## The timeline
+
+- **The handles step aside for a short run (0.3.0).** The handles stood on the ends of the periods
+  chosen, 14 pixels wide, each taking the pointer 10 pixels further for fingers. Under about 35 pixels
+  (five years of 131 in a timeline 927 wide) every pixel of the run was one handle's or the other's: it
+  could be resized and never slid (the owner met it, 2026-12-12). Giving up the fingers' margin would
+  have fixed only runs wider than a handle. So the handles keep a gap between them (`handleGap`, 24
+  pixels: the least target WCAG 2.2 asks for), and the margins never reach into it.
+  - **The band's frame is then wider than what is chosen.** The shades say what is chosen, at least 2
+    pixels of it, which the handles used to cover.
+  - **They step aside by as much either way**, so that the run is in the middle of what slides it, and
+    whichever way an end is dragged nothing jumps. At the timeline's very end a handle goes 7 pixels
+    past it, rather than cover the run; a larger inset would have moved every host's timeline.
+  - **An end dragged starts from where it is** and catches up with the pointer, a quarter faster or
+    slower than it. Going straight to the pointer, as before, would have jumped by up to a handle's
+    stand-off: four years of months in 620 pixels.
+- **A date drags what it names (0.3.0)**: its end, or the run where the two are written as one. It is
+  the larger target for a finger. On by default, unlike the depth's controls, since it adds nothing to
+  the page; a host turns it off in CSS. The wash behind it is for a mouse only.
+- **The band has keys (0.3.0)**, so that what a pointer can do a key can: it is a slider of its own
+  between the two handles', a stop for Tab only with somewhere to slide.
+- **Not done:** a bar of its own to slide by, under the timeline (it would make every host's timeline
+  taller), and a key held while dragging (nobody would find it).
+
 ## Pointing
 
 A cell can be a few pixels wide (125 periods in 620 pixels are 5 pixels each), too small to stay on

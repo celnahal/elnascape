@@ -3,6 +3,23 @@
 Versions below 1.0 may change the API in a minor version. Each release's own notes, made from the
 pull requests merged since the last, are on GitHub (`PUBLISHING.md`).
 
+## 0.3.0 (2026-12-12)
+
+- **However few periods are chosen, they can be slid along the timeline.** Under about 35 pixels, the
+  handles used to take every pixel of them, and they could only be resized. The handles now keep at
+  least `handleGap` between them (a new option; `HANDLE_GAP`, 24 CSS pixels), standing either side of
+  a narrower run, and between them always slides it. What is chosen shows clear of the shades, at
+  least 2 pixels of it, where the handles used to cover it (README, "The timeline").
+- **The dates over the timeline drag what they name**: each its end, and written as one, the periods
+  chosen. `pointer-events: none` on `.elnascape-tag` leaves them as words.
+- **The band between the handles has keys**: arrows, Page Up and Down, Home and End slide the periods
+  chosen. It is a third slider for screen readers, named by a new label, `labels.range` ("Periods
+  shown" unless a host says its own), and a stop for Tab unless every period is chosen.
+- An end dragged starts from where it is, wherever its handle was taken hold of, with no jump.
+- While something on the timeline is dragged, the cursor says which: `is-sliding` and `is-sizing` on
+  `.elnascape-timeline`.
+- `checks/slide.js` checks all of it in a browser.
+
 ## 0.2.1 (2026-12-11)
 
 A fix.
