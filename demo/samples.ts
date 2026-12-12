@@ -94,6 +94,7 @@ export const yearLabels = {
   row: (n: number, whole: boolean) => (n === 1 ? '1 year' : whole ? `all ${n} years` : `${n} years`),
   first: 'First year shown',
   last: 'Last year shown',
+  range: 'Years shown',
   depth: 'Longest stretch shown',
   name: (s: Series) => `${s.name}: every stretch of its years`,
   kind: 'scape plot',

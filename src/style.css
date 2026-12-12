@@ -120,8 +120,21 @@
 .elnascape-band:active {
   cursor: grabbing;
 }
+/* focused by the pointer that slides it, not by the keys: no ring until a key is pressed */
+.elnascape-band.is-taken {
+  outline: none;
+}
 .elnascape-timeline.is-whole .elnascape-band {
   cursor: crosshair;
+}
+/* while it is dragged, wherever the pointer goes */
+.elnascape-timeline.is-sliding,
+.elnascape-timeline.is-sliding * {
+  cursor: grabbing;
+}
+.elnascape-timeline.is-sizing,
+.elnascape-timeline.is-sizing * {
+  cursor: ew-resize;
 }
 .elnascape-handle {
   position: absolute;
@@ -145,11 +158,21 @@
   border-left: 1px solid var(--_surface);
   border-right: 1px solid var(--_surface);
 }
-/* a bigger target for fingers, the same size to the eye */
+/*
+  A bigger target for fingers, the same size to the eye: 10px past each side (and the border's 2px),
+  but toward the other handle no more than leaves the room between them free (--_inner, which the
+  scape sets), where the stretch is slid.
+*/
 .elnascape-handle::before {
   content: '';
   position: absolute;
   inset: -10px -12px;
+}
+.elnascape-handle--a::before {
+  right: calc(-2px - var(--_inner, 10px));
+}
+.elnascape-handle--b::before {
+  left: calc(-2px - var(--_inner, 10px));
 }
 .elnascape-tag {
   position: absolute;
@@ -162,7 +185,34 @@
   color: var(--_ink);
   white-space: nowrap;
   transform: translateX(-50%);
-  pointer-events: none;
+  cursor: ew-resize;
+}
+/*
+  A date drags what it names: its end, or, where the two are written as one (is-joined), the stretch.
+  A wash behind it says so to a mouse. (pointer-events: none on .elnascape-tag leaves the dates as words.)
+*/
+.elnascape-tag.is-joined {
+  cursor: grab;
+}
+.elnascape-timeline.is-whole .elnascape-tag.is-joined {
+  cursor: crosshair;
+}
+.elnascape-tag::before {
+  content: '';
+  position: absolute;
+  inset: 0 -8px;
+  z-index: -1;
+  border-radius: 5px;
+}
+@media (hover: hover) {
+  .elnascape-tag:hover::before,
+  .elnascape-timeline.is-sliding .elnascape-tag.is-joined::before {
+    background: color-mix(in srgb, var(--_ink) 12%, transparent);
+  }
+}
+/* under the ghost's period: out of sight, and still there to take hold of */
+.elnascape-tag.is-behind {
+  opacity: 0;
 }
 /* the periods of the stretch pointed at */
 .elnascape-mark {
@@ -193,6 +243,7 @@
 }
 .elnascape-tag--ghost {
   color: var(--_ink-3);
+  pointer-events: none;
 }
 
 /* The triangle */

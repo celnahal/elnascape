@@ -17,6 +17,10 @@
 // On touch, a finger held still and then slid points the same way. Pointing at the timeline shows the
 // period under the pointer and a ghost of the handle a click would move.
 //
+// However few periods are chosen, the timeline's handles leave room between them (brush.ts), so that
+// the stretch can always be slid as well as resized; and its dates, over the timeline, drag what they
+// name: an end each, or, written together, the stretch.
+//
 // Ported from the Seasonscape explorer of sports.elnahal.com (2026-12-08): its drawing, camera,
 // pointer, touch and keys, with its numbers, so that the site looks the same through it. Its magnifier
 // came too, and went in 0.4.0 (2026-12-08): it went away just where the reader wanted it, off the edge.
@@ -44,6 +48,7 @@ import {
   type Shape,
   type Theme,
 } from './core.ts';
+import { edgeAt, HANDLE_GAP, handlesAt, innerMargin } from './brush.ts';
 import { isCovered, type Above } from './cover.ts';
 import { depthWeight, labelUnder } from './depth.ts';
 import { forcedColors, luminance, make, resolveColor, rgbaOf, textStyleOf, type TextStyle } from './dom.ts';
@@ -113,6 +118,8 @@ export type Labels = {
   /** The handles' accessible names. */
   first: string;
   last: string;
+  /** The accessible name of the band between the handles, which slides the periods shown (its value is said with `period`). */
+  range: string;
   /** The depth's handle's accessible name (its value is said with `row`). */
   depth: string;
   /**
@@ -142,6 +149,12 @@ export type ScapeOptions = {
   reducedMotion?: boolean | (() => boolean);
   /** The funnel from the timeline to the triangle. 'auto' (the default): where the timeline sits right above the triangle. */
   funnel?: boolean | 'auto';
+  /**
+   * The least room between the timeline's handles, in CSS pixels (default HANDLE_GAP, 24). Where the
+   * periods chosen are narrower, the handles stand either side of them, so that there is always
+   * something to slide them by. 0: the handles come up against each other.
+   */
+  handleGap?: number;
   /** Labels under the timeline. Default true. */
   ticks?: boolean;
   /**
@@ -291,6 +304,7 @@ export type Motion = {
 };
 export const MOTION: Motion = { move: 760, swap: 440, recolor: 420, fill: 1400, drop: 10 };
 const PAD = 9; // the timeline's inset at each end, so a handle at the very end is whole
+const LEAST = 2; // the least of the timeline shown clear of the shades (CSS px), however few periods are chosen
 /** How far outside the triangle the pointer still points at its edge (CSS px), unless told otherwise. */
 export const REACH = 40;
 /** How far past its border the pointer goes before the stretch pointed at lets go (CSS px), unless told otherwise. */
@@ -330,6 +344,7 @@ const DEFAULT_LABELS: Labels = {
   row: (n, whole) => (n === 1 ? '1 period' : whole ? `all ${n}` : `${n} periods`),
   first: 'First period shown',
   last: 'Last period shown',
+  range: 'Periods shown',
   depth: 'Longest stretch shown',
   name: (s) => (s.name ? `${s.name}: every stretch of its periods` : 'Every stretch of the periods'),
   kind: 'scape',
@@ -373,7 +388,7 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
   // The boxes' classes (a host may have written them in its markup already, to keep their room before
   // the script: style.css), and the ones the scape sets as it goes; on destroy, those it added go.
   const boxClasses: [HTMLElement, string[]][] = [
-    [tl, ['elnascape', 'elnascape-timeline', 'is-mounted', 'is-whole', 'is-tickless']],
+    [tl, ['elnascape', 'elnascape-timeline', 'is-mounted', 'is-whole', 'is-tickless', 'is-sliding', 'is-sizing']],
     [st, ['elnascape', 'elnascape-stage', 'is-mounted', 'is-pointing', 'is-row']],
   ];
   const hostClasses = boxClasses.map(([el, cls]) => cls.filter((c) => el.classList.contains(c)));
@@ -383,7 +398,7 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
   const strip = make('canvas', 'elnascape-strip', { 'aria-hidden': 'true' });
   const dimA = make('div', 'elnascape-dim elnascape-dim--a', { 'aria-hidden': 'true' });
   const dimB = make('div', 'elnascape-dim elnascape-dim--b', { 'aria-hidden': 'true' });
-  const band = make('div', 'elnascape-band', { 'aria-hidden': 'true' });
+  const band = make('div', 'elnascape-band', { role: 'slider', tabindex: '-1' });
   const handleA = make('button', 'elnascape-handle elnascape-handle--a', { type: 'button', role: 'slider' });
   const handleB = make('button', 'elnascape-handle elnascape-handle--b', { type: 'button', role: 'slider' });
   const tagA = make('p', 'elnascape-tag elnascape-tag--a', { 'aria-hidden': 'true' });
@@ -570,8 +585,11 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
   let funnelOn = true;
   let dpr = 1;
   let BAND = 20;
+  let HW = 14; // a handle's width, as CSS makes it
 
   const len = () => lengthOf(cur);
+  /** Whether every period is chosen. */
+  const isAll = () => sel.a === cur.first && sel.b === cur.last;
   /** x on a series' timeline of the start of period y; bx: on the timeline shown */
   const bxOf = (s: AnySeries, y: number) => PAD + ((y - s.first) / lengthOf(s)) * (BW - 2 * PAD);
   const bx = (y: number) => bxOf(cur, y);
@@ -592,7 +610,7 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
     if (c.width !== w) c.width = w;
     if (c.height !== h) c.height = h;
   }
-  const layoutKey = () => [W, TW, H, X0, TOP, BW, TLX, dpr, funnelOn, tri.width, tri.height, strip.width, strip.height].join();
+  const layoutKey = () => [W, TW, H, X0, TOP, BW, TLX, HW, dpr, funnelOn, tri.width, tri.height, strip.width, strip.height].join();
 
   function doLayout(): boolean {
     dpr = Math.min(window.devicePixelRatio || 1, 3);
@@ -620,6 +638,7 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
     H = TW * aspect();
     // the timeline's band of colour, as tall as its CSS makes the shades over it
     BAND = dimA.offsetHeight || 20;
+    HW = handleA.offsetWidth || 14;
     const h = TOP + H + BOTTOM;
     for (const c of [tri, over]) {
       sizeCanvas(c, Math.round(W * dpr), Math.round(h * dpr));
@@ -1417,6 +1436,7 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
     ctx.globalAlpha = 1;
   }
 
+  let joined = false; // the two dates written as one, over a narrow stretch
   /** Put the band, the handles, the shades and the tags where the view is. */
   function placeBrush(): void {
     // A change of series that moves the chosen periods: the band comes in with the new series.
@@ -1424,32 +1444,46 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
     for (const el of [dimA, dimB, band, handleA, handleB, tagA, tagB]) el.style.opacity = o;
     const a = bx(view.a);
     const b = bx(view.b);
-    dimA.style.width = `${Math.max(0, a)}px`;
-    dimB.style.width = `${Math.max(0, BW - b)}px`;
-    band.style.left = `${a}px`;
-    band.style.width = `${Math.max(0, b - a)}px`;
-    handleA.style.left = `${a}px`;
-    handleB.style.left = `${b}px`;
+    // the shades at the periods chosen, whatever the handles do: what is clear between them is what is chosen
+    const clear = Math.max(LEAST, b - a) / 2;
+    dimA.style.width = `${Math.max(0, (a + b) / 2 - clear)}px`;
+    dimB.style.width = `${Math.max(0, BW - (a + b) / 2 - clear)}px`;
+    // the handles on their ends, or either side of them where they are too near for both (at the
+    // timeline's very end, a little past it, so that they never cover the periods chosen)
+    const size = { width: HW, gap: Math.max(0, opt.handleGap ?? HANDLE_GAP), lo: PAD - HW / 2, hi: BW - PAD + HW / 2 };
+    const at = handlesAt(a, b, size);
+    band.style.left = `${at.a}px`;
+    band.style.width = `${Math.max(0, at.b - at.a)}px`;
+    handleA.style.left = `${at.a}px`;
+    handleB.style.left = `${at.b}px`;
+    const inner = `${innerMargin(at, size)}px`;
+    for (const h of [handleA, handleB]) h.style.setProperty('--_inner', inner);
     const ta = labels.period(sel.a);
     const tb = labels.period(sel.b);
-    const together = sel.a === sel.b || b - a < 96;
-    tagA.textContent = together ? (sel.a === sel.b ? ta : `${ta} to ${tb}`) : ta;
-    tagB.hidden = together;
+    const both = sel.a === sel.b ? ta : `${ta} to ${tb}`;
+    joined = sel.a === sel.b || b - a < 96;
+    tagA.textContent = joined ? both : ta;
+    tagA.classList.toggle('is-joined', joined);
+    tagB.hidden = joined;
     tagB.textContent = tb;
     const halfA = tagA.offsetWidth / 2;
     const halfB = tagB.offsetWidth / 2;
-    tagA.style.left = `${clamp(together ? (a + b) / 2 : a, halfA, BW - halfA)}px`;
+    tagA.style.left = `${clamp(joined ? (a + b) / 2 : a, halfA, BW - halfA)}px`;
     tagB.style.left = `${clamp(b, halfB, BW - halfB)}px`;
     for (const [h, value, label, min, max] of [
       [handleA, sel.a, labels.first, cur.first, sel.b],
       [handleB, sel.b, labels.last, sel.a, cur.last],
+      [band, sel.a, labels.range, cur.first, cur.last - (sel.b - sel.a)],
     ] as const) {
       h.setAttribute('aria-valuemin', String(min));
       h.setAttribute('aria-valuemax', String(max));
       h.setAttribute('aria-valuenow', String(value));
-      h.setAttribute('aria-valuetext', labels.period(value));
+      h.setAttribute('aria-valuetext', h === band ? both : labels.period(value));
       h.setAttribute('aria-label', label);
     }
+    // (the whole series has nowhere to slide: no stop for Tab)
+    band.tabIndex = isAll() ? -1 : 0;
+    band.setAttribute('aria-disabled', String(isAll()));
   }
 
   /**
@@ -1615,7 +1649,7 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
     hover = null;
     if (cursor) cursor = { y: sel.a, k: deepest() };
     // the whole series' band chooses periods when dragged, as the timeline does: its cursor says so
-    tl.classList.toggle('is-whole', sel.a === cur.first && sel.b === cur.last);
+    tl.classList.toggle('is-whole', isAll());
     schedule();
   }
 
@@ -2048,14 +2082,14 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
     return y - sel.a <= sel.b - y ? { a: y, b: sel.b } : { a: sel.a, b: y };
   }
 
-  // Pointing at the timeline (a mouse; not on a handle, and not while dragging): the period under the
+  // Pointing at the timeline (a mouse; not on a handle or a date, and not while dragging): the period under the
   // pointer, in the tip and marked on the triangle's top row; and where a click would put the nearer
   // end, a ghost of that handle with the period over it. On the band a click does nothing: no ghost.
   let stripOnBand = false;
   function hoverStrip(e: PointerEvent): void {
     if (e.pointerType !== 'mouse' || move || swap) return;
     const t = e.target as Element;
-    const y = t === handleA || t === handleB ? null : clamp(Math.floor(yearAt(e.clientX - tl.getBoundingClientRect().left)), cur.first, cur.last);
+    const y = t === handleA || t === handleB || t === tagA || t === tagB ? null : clamp(Math.floor(yearAt(e.clientX - tl.getBoundingClientRect().left)), cur.first, cur.last);
     if (y !== stripHover || stripOnBand !== (t === band)) {
       stripHover = y;
       stripOnBand = t === band;
@@ -2074,14 +2108,17 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
     hideTip();
     schedule(false);
   }
-  /** The ghost of the handle a click would move, where it would go, with its period; a handle's own tag gives way where they would meet. */
+  /**
+   * The ghost of the handle a click would move, where it would go, with its period; a handle's own tag
+   * gives way where they would meet (it goes clear, and still takes the pointer, which brings it back).
+   */
   function placeGhost(): void {
     const to = stripHover === null || stripOnBand || drag || move || swap ? null : clickTo(stripHover);
     const end = to ? (to.a !== sel.a ? 'a' : to.b !== sel.b ? 'b' : null) : null;
     ghost.hidden = !end;
     tagGhost.hidden = !end;
-    tagA.style.visibility = '';
-    tagB.style.visibility = '';
+    tagA.classList.remove('is-behind');
+    tagB.classList.remove('is-behind');
     if (!to || !end) return;
     const x = end === 'a' ? bx(to.a) : bx(to.b + 1);
     ghost.style.left = `${x}px`;
@@ -2090,20 +2127,30 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
     const at = clamp(x, half, BW - half);
     tagGhost.style.left = `${at}px`;
     for (const t of [tagA, tagB]) {
-      if (!t.hidden && Math.abs(parseFloat(t.style.left) - at) < (t.offsetWidth + tagGhost.offsetWidth) / 2 + 6) t.style.visibility = 'hidden';
+      if (!t.hidden && Math.abs(parseFloat(t.style.left) - at) < (t.offsetWidth + tagGhost.offsetWidth) / 2 + 6) t.classList.add('is-behind');
     }
   }
 
-  let drag: { kind: 'a' | 'b' | 'band' | 'new'; x0: number; sel0: { a: number; b: number }; anchor: number; moved: boolean } | null = null;
+  // A date drags what it names: its end, or, where the two are written as one, the stretch. `from`:
+  // where the pointer took hold, and where the end it drags was (edgeAt).
+  let drag: { kind: 'a' | 'b' | 'band' | 'new'; x0: number; from: { x: number; edge: number }; sel0: { a: number; b: number }; anchor: number; moved: boolean } | null = null;
   listen(tl, 'pointerdown', (e: PointerEvent) => {
     if (e.button !== 0) return;
     const t = e.target as Element;
     if (!ours.includes(t) && t !== tl) return; // (a host's own element in the timeline)
-    const year = Math.floor(yearAt(e.clientX - tl.getBoundingClientRect().left));
-    const kind = t === handleA ? 'a' : t === handleB ? 'b' : t === band ? 'band' : 'new';
-    drag = { kind, x0: e.clientX, sel0: { ...sel }, anchor: clamp(year, cur.first, cur.last), moved: false };
+    const x = e.clientX - tl.getBoundingClientRect().left;
+    const kind = t === band || (t === tagA && joined) ? 'band' : t === handleA || t === tagA ? 'a' : t === handleB || t === tagB ? 'b' : 'new';
+    const from = { x, edge: bx(kind === 'a' ? view.a : view.b) };
+    drag = { kind, x0: e.clientX, from, sel0: { ...sel }, anchor: clamp(Math.floor(yearAt(x)), cur.first, cur.last), moved: false };
     tl.setPointerCapture(e.pointerId);
+    // what is taken has the focus, for the keys after (the whole series' band has nowhere to slide)
     if (kind === 'a' || kind === 'b') (kind === 'a' ? handleA : handleB).focus({ preventScroll: true });
+    else if (kind === 'band' && !isAll()) {
+      band.focus({ preventScroll: true });
+      band.classList.add('is-taken'); // (no focus ring around the stretch for a pointer's drag: the first key brings it)
+    }
+    tl.classList.toggle('is-sizing', kind === 'a' || kind === 'b');
+    tl.classList.toggle('is-sliding', kind === 'band' && !isAll());
     leaveStrip();
     e.preventDefault();
   });
@@ -2123,7 +2170,7 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
     if (drag.kind === 'a' || drag.kind === 'b') {
       // The end dragged may pass the other, the two trading places, the other end's period staying:
       // so a stretch squeezed to one period opens again whichever handle is grabbed, either way.
-      const edge = clamp(Math.round(year), cur.first, cur.last + 1);
+      const edge = clamp(Math.round(yearAt(edgeAt(x, drag.from))), cur.first, cur.last + 1);
       const fixed = drag.kind === 'a' ? drag.sel0.b : drag.sel0.a;
       if (edge > fixed) show(fixed, edge - 1, { instant: true });
       else show(edge, fixed, { instant: true });
@@ -2144,6 +2191,7 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
     if (!drag) return;
     const d = drag;
     drag = null;
+    tl.classList.remove('is-sizing', 'is-sliding');
     if (tl.hasPointerCapture(e.pointerId)) tl.releasePointerCapture(e.pointerId);
     if (!d.moved && d.kind === 'new') {
       // a click on the timeline moves the nearer end there (clickTo)
@@ -2176,6 +2224,24 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
       settled('key', false);
     });
   }
+
+  // The band's keys slide the periods chosen, as many as they are: left and right by one, Page Up and
+  // Down by ten, Home and End to either end of the series.
+  listen(band, 'blur', () => band.classList.remove('is-taken'));
+  listen(band, 'keydown', (e: KeyboardEvent) => {
+    band.classList.remove('is-taken');
+    if (isAll()) return;
+    const by: Record<string, number> = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -10, PageUp: 10 };
+    const width = sel.b - sel.a;
+    let next: number;
+    if (e.key === 'Home') next = cur.first;
+    else if (e.key === 'End') next = cur.last - width;
+    else if (e.key in by) next = clamp(sel.a + by[e.key], cur.first, cur.last - width);
+    else return;
+    e.preventDefault();
+    show(next, next + width, { instant: true });
+    settled('key', false);
+  });
 
   // ---------------------------------------------------------------- the depth's handle: drag and keys
 
@@ -2356,7 +2422,7 @@ export function createScape(target: HTMLElement | { timeline: HTMLElement; trian
         draw = true;
       }
       if (changed('tip')) was.tip?.destroy();
-      if (changed('depthHandle') || changed('rows')) draw = true;
+      if (changed('depthHandle') || changed('rows') || changed('handleGap')) draw = true;
       if (changed('clickRows')) {
         rowHover = null;
         schedule(false);
