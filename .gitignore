@@ -5,6 +5,7 @@ dist/
 # What the checks write (checks/old-new.js and checks/frames.js compare against an old copy here)
 checks/out/
 
-# Claude Code's worktrees and local settings
+# Claude Code's worktrees, local settings and local notes
 .claude/worktrees/
 .claude/settings.local.json
+CLAUDE.local.md
